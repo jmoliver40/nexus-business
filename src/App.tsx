@@ -29,6 +29,7 @@ interface StockInputRow {
   saldo: number;
   demanda_media_dia: number;
   custo_unit: number;
+  valor_total?: number;
 }
 
 interface SupplyInputRow {
@@ -203,16 +204,27 @@ function formatNumber(value: number, decimals = 1): string {
 function parsePtBrNumber(raw: unknown): number {
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
   if (raw === null || raw === undefined) return 0;
-  const cleaned = String(raw).replace(/R\$/gi, "").replace(/\s+/g, "").trim();
-  if (!cleaned) return 0;
+  let cleaned = String(raw).replace(/R\$/gi, "").replace(/\s+/g, "").trim();
+  if (!cleaned || cleaned === "-") return 0;
+
+  if (cleaned.startsWith("+")) cleaned = cleaned.slice(1);
+
   if (cleaned.includes(",") && cleaned.includes(".")) {
     const num = Number(cleaned.replace(/\./g, "").replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
+
   if (cleaned.includes(",")) {
     const num = Number(cleaned.replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
+
+  // Trata separador de milhar com ponto quando houver grupos exatos de 3 dígitos após o ponto (ex.: 450.000 ou 1.004.040)
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    const num = Number(cleaned.replace(/\./g, ""));
+    return Number.isFinite(num) ? num : 0;
+  }
+
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : 0;
 }
@@ -325,6 +337,15 @@ function mapStockRows(rowsObj: Record<string, unknown>[]): ParseResult<StockInpu
     const custo = parsePtBrNumber(
       raw.custo_unit ?? raw.custo_unitario ?? raw.valor_unit ?? raw.custo
     );
+    const rawValorTotal =
+      raw.valor_total ?? raw.vlr_total ?? raw.total_estoque ?? raw.valor_estoque;
+    const temValorTotal =
+      rawValorTotal !== undefined &&
+      String(rawValorTotal).trim() !== "" &&
+      String(rawValorTotal).trim() !== "-";
+    const valorTotal = temValorTotal
+      ? Math.max(0, parsePtBrNumber(rawValorTotal))
+      : undefined;
 
     rows.push({
       sku,
@@ -332,6 +353,7 @@ function mapStockRows(rowsObj: Record<string, unknown>[]): ParseResult<StockInpu
       saldo: Math.max(0, saldo),
       demanda_media_dia: Math.max(0, demanda),
       custo_unit: Math.max(0, custo),
+      valor_total: valorTotal,
     });
   });
 
@@ -739,7 +761,10 @@ export function App() {
 
   const enrichedStock: EnrichedStockItem[] = useMemo(() => {
     const base = stockData.map((item) => {
-      const valorEstoque = item.saldo * item.custo_unit;
+      const valorEstoque =
+        typeof item.valor_total === "number" && Number.isFinite(item.valor_total)
+          ? item.valor_total
+          : item.saldo * item.custo_unit;
       const coberturaDias =
         item.demanda_media_dia > 0 ? item.saldo / item.demanda_media_dia : item.saldo > 0 ? 999 : 0;
       const statusCobertura: "CRITICO" | "SAUDAVEL" | "EXCESSO" =
