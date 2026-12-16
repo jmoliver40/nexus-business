@@ -2,19 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import {
   AlertTriangle,
+  ArrowRight,
   ArrowUpDown,
   BarChart3,
   CheckCircle2,
-  ClipboardList,
   Clock,
   Download,
   Factory,
-  Filter,
   Layers,
   Package,
   RefreshCw,
   Search,
-  ShieldCheck,
   ShoppingCart,
   Truck,
   Upload,
@@ -126,7 +124,7 @@ const INITIAL_STOCK_DATA: StockInputRow[] = [
   { sku: "SKU-1011", descricao: "Transmissor de Pressão Digital 0-16bar", saldo: 36, demanda_media_dia: 2.1, custo_unit: 1480.0 },
   { sku: "SKU-1012", descricao: "Correia Sincronizadora Industrial HTD", saldo: 420, demanda_media_dia: 11.0, custo_unit: 118.0 },
   { sku: "SKU-1013", descricao: "Acoplamento Elástico Eixo 45mm", saldo: 88, demanda_media_dia: 1.3, custo_unit: 540.0 },
-  { sku: "SKU-1014", descricao: "Filtro coalescente Linha Ar Comprimido", saldo: 160, demanda_media_dia: 6.4, custo_unit: 285.0 },
+  { sku: "SKU-1014", descricao: "Filtro Coalescente Linha Ar Comprimido", saldo: 160, demanda_media_dia: 6.4, custo_unit: 285.0 },
   { sku: "SKU-1015", descricao: "Disjuntor Caixa Moldada 160A", saldo: 48, demanda_media_dia: 1.1, custo_unit: 890.0 },
   { sku: "SKU-1016", descricao: "Fonte Chaveada Industrial 24VDC 20A", saldo: 132, demanda_media_dia: 4.4, custo_unit: 320.0 },
   { sku: "SKU-1017", descricao: "Mancal Bi-Partido Ferro Fundido SN516", saldo: 74, demanda_media_dia: 0.9, custo_unit: 510.0 },
@@ -151,24 +149,24 @@ const INITIAL_SUPPLIES_DATA: SupplyInputRow[] = [
   { po_id: "PO-2026-043", sku: "SKU-1011", descricao: "Transmissor de Pressão Digital 0-16bar", qtd_aberta: 8, custo_unit: 1480.0, lead_time_dias: 14, atraso_dias: 2, classe_abc: "A" },
   { po_id: "PO-2026-044", sku: "SKU-1019", descricao: "Encoder Incremental 1024 Pulsos", qtd_aberta: 5, custo_unit: 1590.0, lead_time_dias: 15, atraso_dias: 0, classe_abc: "B" },
   { po_id: "PO-2026-045", sku: "SKU-1001", descricao: "Motor Redutor Industrial 5CV", qtd_aberta: 2, custo_unit: 3450.0, lead_time_dias: 20, atraso_dias: 0, classe_abc: "A" },
-  { po_id: "PO-2026-046", sku: "SKU-1014", descricao: "Filtro coalescente Linha Ar Comprimido", qtd_aberta: 15, custo_unit: 285.0, lead_time_dias: 10, atraso_dias: 1, classe_abc: "B" },
+  { po_id: "PO-2026-046", sku: "SKU-1014", descricao: "Filtro Coalescente Linha Ar Comprimido", qtd_aberta: 15, custo_unit: 285.0, lead_time_dias: 10, atraso_dias: 1, classe_abc: "B" },
   { po_id: "PO-2026-047", sku: "SKU-1028", descricao: "Válvula Solenoide 5/2 Vias 1/4", qtd_aberta: 12, custo_unit: 185.0, lead_time_dias: 9, atraso_dias: 0, classe_abc: "C" },
   { po_id: "PO-2026-048", sku: "SKU-1024", descricao: "Botoeira Emergência Dupla Blindada", qtd_aberta: 10, custo_unit: 82.0, lead_time_dias: 7, atraso_dias: 0, classe_abc: "C" },
 ];
 
 const INITIAL_PCP_DATA: PcpOrderRow[] = [
-  { opId: "OP-901", linha: "Linha 01 - Montagem Eletromecanica", sku: "SKU-1001", descricao: "Motor Redutor Industrial 5CV", qtdPlanejada: 40, qtdRealizada: 38, capacidadeHoras: 160, horasAlocadas: 154, atrasoHoras: 0, classeAbc: "A" },
-  { opId: "OP-902", linha: "Linha 02 - Automacao e Drive", sku: "SKU-1002", descricao: "Inversor de Frequência 10A Trifásico", qtdPlanejada: 55, qtdRealizada: 49, capacidadeHoras: 160, horasAlocadas: 172, atrasoHoras: 6, classeAbc: "A" },
-  { opId: "OP-903", linha: "Linha 03 - Sensores e Instrumentacao", sku: "SKU-1003", descricao: "Sensor Indutivo Alta Precisão M18", qtdPlanejada: 220, qtdRealizada: 215, capacidadeHoras: 160, horasAlocadas: 148, atrasoHoras: 0, classeAbc: "A" },
-  { opId: "OP-904", linha: "Linha 04 - Hidraulica Pesada", sku: "SKU-1004", descricao: "Válvula Proporcional Hidráulica 3/4", qtdPlanejada: 25, qtdRealizada: 20, capacidadeHoras: 140, horasAlocadas: 152, atrasoHoras: 8, classeAbc: "A" },
-  { opId: "OP-905", linha: "Linha 01 - Montagem Eletromecanica", sku: "SKU-1006", descricao: "Controlador Lógico Programável CLP-24", qtdPlanejada: 18, qtdRealizada: 18, capacidadeHoras: 120, horasAlocadas: 108, atrasoHoras: 0, classeAbc: "B" },
-  { opId: "OP-906", linha: "Linha 02 - Automacao e Drive", sku: "SKU-1019", descricao: "Encoder Incremental 1024 Pulsos", qtdPlanejada: 30, qtdRealizada: 28, capacidadeHoras: 120, horasAlocadas: 114, atrasoHoras: 0, classeAbc: "B" },
+  { opId: "OP-901", linha: "Linha 01 - Montagem Eletromecânica", sku: "SKU-1001", descricao: "Motor Redutor Industrial 5CV", qtdPlanejada: 40, qtdRealizada: 38, capacidadeHoras: 160, horasAlocadas: 154, atrasoHoras: 0, classeAbc: "A" },
+  { opId: "OP-902", linha: "Linha 02 - Automação e Drive", sku: "SKU-1002", descricao: "Inversor de Frequência 10A Trifásico", qtdPlanejada: 55, qtdRealizada: 49, capacidadeHoras: 160, horasAlocadas: 172, atrasoHoras: 6, classeAbc: "A" },
+  { opId: "OP-903", linha: "Linha 03 - Sensores e Instrumentação", sku: "SKU-1003", descricao: "Sensor Indutivo Alta Precisão M18", qtdPlanejada: 220, qtdRealizada: 215, capacidadeHoras: 160, horasAlocadas: 148, atrasoHoras: 0, classeAbc: "A" },
+  { opId: "OP-904", linha: "Linha 04 - Hidráulica Pesada", sku: "SKU-1004", descricao: "Válvula Proporcional Hidráulica 3/4", qtdPlanejada: 25, qtdRealizada: 20, capacidadeHoras: 140, horasAlocadas: 152, atrasoHoras: 8, classeAbc: "A" },
+  { opId: "OP-905", linha: "Linha 01 - Montagem Eletromecânica", sku: "SKU-1006", descricao: "Controlador Lógico Programável CLP-24", qtdPlanejada: 18, qtdRealizada: 18, capacidadeHoras: 120, horasAlocadas: 108, atrasoHoras: 0, classeAbc: "B" },
+  { opId: "OP-906", linha: "Linha 02 - Automação e Drive", sku: "SKU-1019", descricao: "Encoder Incremental 1024 Pulsos", qtdPlanejada: 30, qtdRealizada: 28, capacidadeHoras: 120, horasAlocadas: 114, atrasoHoras: 0, classeAbc: "B" },
 ];
 
 const INITIAL_DISTRIBUTION_DATA: DistributionOrderRow[] = [
   { embarqueId: "EMB-4401", pedidoId: "PED-8812", ufDestino: "SP", transportadora: "Expresso Sudeste", valorCarga: 148200, prazoAcordadoDias: 2, leadTimeRealDias: 2, noPrazo: true, completo: true },
   { embarqueId: "EMB-4402", pedidoId: "PED-8815", ufDestino: "RJ", transportadora: "TransRio Log", valorCarga: 92400, prazoAcordadoDias: 1, leadTimeRealDias: 1, noPrazo: true, completo: true },
-  { embarqueId: "EMB-4403", pedidoId: "PED-8819", ufDestino: "MG", transportadora: "Rodoviario Minas", valorCarga: 116800, prazoAcordadoDias: 3, leadTimeRealDias: 4, noPrazo: false, completo: true },
+  { embarqueId: "EMB-4403", pedidoId: "PED-8819", ufDestino: "MG", transportadora: "Rodoviário Minas", valorCarga: 116800, prazoAcordadoDias: 3, leadTimeRealDias: 4, noPrazo: false, completo: true },
   { embarqueId: "EMB-4404", pedidoId: "PED-8824", ufDestino: "ES", transportadora: "Expresso Sudeste", valorCarga: 74500, prazoAcordadoDias: 3, leadTimeRealDias: 3, noPrazo: true, completo: true },
   { embarqueId: "EMB-4405", pedidoId: "PED-8827", ufDestino: "PR", transportadora: "SulCarga Express", valorCarga: 132900, prazoAcordadoDias: 4, leadTimeRealDias: 4, noPrazo: true, completo: false },
   { embarqueId: "EMB-4406", pedidoId: "PED-8830", ufDestino: "SP", transportadora: "TransRio Log", valorCarga: 164300, prazoAcordadoDias: 2, leadTimeRealDias: 2, noPrazo: true, completo: true },
@@ -229,7 +227,19 @@ function normalizeHeaderKey(key: string): string {
 
 async function readSpreadsheetObjects(file: File): Promise<Record<string, unknown>[]> {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: "array" });
+  const isCsv = file.name.toLowerCase().endsWith(".csv");
+
+  let workbook: XLSX.WorkBook;
+  if (isCsv) {
+    let text = new TextDecoder("utf-8").decode(buffer);
+    if (text.includes("\uFFFD")) {
+      text = new TextDecoder("iso-8859-1").decode(buffer);
+    }
+    workbook = XLSX.read(text, { type: "string" });
+  } else {
+    workbook = XLSX.read(buffer, { type: "array" });
+  }
+
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) return [];
   const sheet = workbook.Sheets[firstSheetName];
@@ -268,11 +278,11 @@ async function readSpreadsheetObjects(file: File): Promise<Record<string, unknow
     if (!Array.isArray(row)) continue;
     const hasAnyValue = row.some((cell) => String(cell ?? "").trim() !== "");
     if (!hasAnyValue) continue;
-    const obj: Record<string, unknown> = {};
+    const record: Record<string, unknown> = {};
     headers.forEach((h, idx) => {
-      obj[h] = row[idx] ?? "";
+      record[h] = row[idx] ?? "";
     });
-    objects.push(obj);
+    objects.push(record);
   }
   return objects;
 }
@@ -500,28 +510,28 @@ export function App() {
     readLocalJson(STORAGE_KEYS.stock, INITIAL_STOCK_DATA)
   );
   const [stockSourceLabel, setStockSourceLabel] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.stockMeta) || "Base Inicial (30 SKUs • Estoque)"
+    () => localStorage.getItem(STORAGE_KEYS.stockMeta) || "Base Inicial (30 SKUs)"
   );
 
   const [suppliesData, setSuppliesData] = useState<SupplyInputRow[]>(() =>
     readLocalJson(STORAGE_KEYS.supplies, INITIAL_SUPPLIES_DATA)
   );
   const [suppliesSourceLabel, setSuppliesSourceLabel] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.suppliesMeta) || "Base Inicial (8 POs • Suprimentos)"
+    () => localStorage.getItem(STORAGE_KEYS.suppliesMeta) || "Base Inicial (8 POs)"
   );
 
   const [pcpData, setPcpData] = useState<PcpOrderRow[]>(() =>
     readLocalJson(STORAGE_KEYS.pcp, INITIAL_PCP_DATA)
   );
   const [pcpSourceLabel, setPcpSourceLabel] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.pcpMeta) || "Base Inicial (6 OPs • PCP)"
+    () => localStorage.getItem(STORAGE_KEYS.pcpMeta) || "Base Inicial (6 OPs)"
   );
 
   const [distData, setDistData] = useState<DistributionOrderRow[]>(() =>
     readLocalJson(STORAGE_KEYS.dist, INITIAL_DISTRIBUTION_DATA)
   );
   const [distSourceLabel, setDistSourceLabel] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.distMeta) || "Base Inicial (8 Embarques • Distribuição)"
+    () => localStorage.getItem(STORAGE_KEYS.distMeta) || "Base Inicial (8 Embarques)"
   );
 
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
@@ -740,26 +750,9 @@ export function App() {
         area: "ESTOQUE",
         areaLabel: "Estoque",
         prioridade: "ALTA",
-        titulo: `Reposição imediata de ${criticos.length} SKU(s) críticos (< 20 dias)`,
-        detalhe: `Destaques: ${top}. Sugestão total: ${sugestaoTotal.toLocaleString("pt-BR")} un.`,
-        impacto: "Evita ruptura de atendimento",
-        targetTab: "estoque",
-      });
-    }
-
-    const criticosA = criticos.filter((i) => i.classeAbc === "A");
-    if (criticosA.length > 0) {
-      list.push({
-        id: "st-curva-a",
-        area: "ESTOQUE",
-        areaLabel: "Estoque",
-        prioridade: "ALTA",
-        titulo: `Priorizar ${criticosA.length} SKU(s) Classe A em cobertura crítica`,
-        detalhe: `Itens de maior impacto financeiro na curva: ${criticosA
-          .slice(0, 3)
-          .map((i) => i.sku)
-          .join(", ")}.`,
-        impacto: "Protege margem e giro principal",
+        titulo: `Repor ${criticos.length} SKU(s) em risco crítico (< 20d)`,
+        detalhe: `${top} • Compra sugerida: ${sugestaoTotal.toLocaleString("pt-BR")} un.`,
+        impacto: "Evita ruptura",
         targetTab: "estoque",
       });
     }
@@ -770,11 +763,9 @@ export function App() {
         area: "ESTOQUE",
         areaLabel: "Estoque",
         prioridade: "MEDIA",
-        titulo: `Reduzir excesso em ${stockKpis.excessosCount} SKU(s) (> 60 dias)`,
-        detalhe: `Capital parado de ${formatCurrency(
-          stockKpis.valorExcesso
-        )}. Revisar lotes de compra e realocar demanda.`,
-        impacto: "Libera capital de giro",
+        titulo: `Reduzir excesso em ${stockKpis.excessosCount} SKU(s) (> 60d)`,
+        detalhe: `Capital imobilizado: ${formatCurrency(stockKpis.valorExcesso)}`,
+        impacto: "Libera caixa",
         targetTab: "estoque",
       });
     }
@@ -785,9 +776,9 @@ export function App() {
         area: "ESTOQUE",
         areaLabel: "Estoque",
         prioridade: "BAIXA",
-        titulo: "Cobertura de estoque sem desvios críticos",
-        detalhe: "SKUs dentro da faixa esperada sem risco imediato de ruptura.",
-        impacto: "Manter monitoramento diário",
+        titulo: "Cobertura de estoque dentro da meta (20d a 60d)",
+        detalhe: "Sem risco imediato de ruptura ou excesso relevante",
+        impacto: "Operação estável",
         targetTab: "estoque",
       });
     }
@@ -808,12 +799,12 @@ export function App() {
         area: "SUPRIMENTOS",
         areaLabel: "Suprimentos",
         prioridade: "ALTA",
-        titulo: `Cobrar fornecedores de ${atrasados.length} PO(s) em atraso (até +${maiorAtraso}d)`,
-        detalhe: `Pedidos: ${atrasados
+        titulo: `Cobrar ${atrasados.length} PO(s) em atraso (até +${maiorAtraso}d)`,
+        detalhe: `${atrasados
           .slice(0, 3)
-          .map((p) => `${p.po_id} (+${p.atraso_dias}d)`)
-          .join(", ")}. Valor em atraso: ${formatCurrency(valorAtraso)}.`,
-        impacto: "Antecipa entradas críticas",
+          .map((p) => p.po_id)
+          .join(", ")} • Carteira em atraso: ${formatCurrency(valorAtraso)}`,
+        impacto: "Antecipa entrega",
         targetTab: "suprimentos",
       });
     }
@@ -824,25 +815,12 @@ export function App() {
         area: "SUPRIMENTOS",
         areaLabel: "Suprimentos",
         prioridade: "ALTA",
-        titulo: `Acelerar ${reporAgora.length} item(ns) marcados como Repor Agora`,
-        detalhe: `Itens com cobertura < 20d ou atraso ativo: ${reporAgora
-          .slice(0, 3)
+        titulo: `Priorizar ${reporAgora.length} item(ns) sinalizados para Repor Agora`,
+        detalhe: `SKUs: ${reporAgora
+          .slice(0, 4)
           .map((p) => p.sku)
-          .join(", ")}.`,
-        impacto: "Previne paradas por falta de insumo",
-        targetTab: "suprimentos",
-      });
-    }
-
-    if (supplyKpis.leadTimeMedio > 12) {
-      list.push({
-        id: "sp-lt",
-        area: "SUPRIMENTOS",
-        areaLabel: "Suprimentos",
-        prioridade: "MEDIA",
-        titulo: `Revisar lead time médio de compras (${formatNumber(supplyKpis.leadTimeMedio, 1)} dias)`,
-        detalhe: "Avaliar acordos de entrega fracionada ou fornecedores alternativos nos itens de maior lead time.",
-        impacto: "Reduz tempo de reposição",
+          .join(", ")}`,
+        impacto: "Evita falta na fábrica",
         targetTab: "suprimentos",
       });
     }
@@ -853,23 +831,20 @@ export function App() {
         area: "SUPRIMENTOS",
         areaLabel: "Suprimentos",
         prioridade: "BAIXA",
-        titulo: "Carteira de compras sem atrasos ou urgências ativas",
-        detalhe: "Todos os pedidos dentro do lead time planejado.",
-        impacto: "Manter acompanhamento de POs",
+        titulo: "Carteira de compras em dia",
+        detalhe: "Nenhum pedido com atraso ativo",
+        impacto: "Abastecimento regular",
         targetTab: "suprimentos",
       });
     }
 
     return list;
-  }, [enrichedSupplies, supplyKpis.leadTimeMedio]);
+  }, [enrichedSupplies]);
 
   const pcpActions: ActionPlanItem[] = useMemo(() => {
     const list: ActionPlanItem[] = [];
     const gargalos = pcpData.filter((op) => op.horasAlocadas > op.capacidadeHoras);
     const atrasadas = pcpData.filter((op) => op.atrasoHoras > 0);
-    const baixaAderencia = pcpData.filter(
-      (op) => op.qtdPlanejada > 0 && op.qtdRealizada / op.qtdPlanejada < 0.92
-    );
 
     if (gargalos.length > 0) {
       list.push({
@@ -877,14 +852,11 @@ export function App() {
         area: "PCP",
         areaLabel: "PCP",
         prioridade: "ALTA",
-        titulo: `Reprogramar carga em ${gargalos.length} linha(s) com ocupação > 100%`,
-        detalhe: `Linhas: ${gargalos
-          .map((g) => {
-            const pct = (g.horasAlocadas / g.capacidadeHoras) * 100;
-            return `${g.linha} (${formatNumber(pct, 0)}%)`;
-          })
-          .join(", ")}.`,
-        impacto: "Elimina gargalo de capacidade",
+        titulo: `Rebalancear ${gargalos.length} linha(s) acima de 100% de capacidade`,
+        detalhe: gargalos
+          .map((g) => `${g.linha} (${formatNumber((g.horasAlocadas / g.capacidadeHoras) * 100, 0)}%)`)
+          .join(" • "),
+        impacto: "Elimina gargalo",
         targetTab: "pcp",
       });
     }
@@ -895,27 +867,10 @@ export function App() {
         id: "pcp-atraso",
         area: "PCP",
         areaLabel: "PCP",
-        prioridade: "ALTA",
-        titulo: `Recuperar ${totalHoras}h de atraso em ${atrasadas.length} OP(s)`,
-        detalhe: `Ordens com atraso: ${atrasadas
-          .map((o) => `${o.opId} (+${o.atrasoHoras}h)`)
-          .join(", ")}.`,
-        impacto: "Recoloca produção no cronograma",
-        targetTab: "pcp",
-      });
-    }
-
-    if (baixaAderencia.length > 0) {
-      list.push({
-        id: "pcp-aderencia",
-        area: "PCP",
-        areaLabel: "PCP",
         prioridade: "MEDIA",
-        titulo: `Investigar desvio de realização em ${baixaAderencia.length} OP(s)`,
-        detalhe: `Ordens abaixo de 92% de aderência: ${baixaAderencia
-          .map((o) => o.opId)
-          .join(", ")}.`,
-        impacto: `Aderência geral em ${formatNumber(pcpKpis.aderenciaPlano, 1)}%`,
+        titulo: `Recuperar ${totalHoras}h de atraso em ${atrasadas.length} OP(s)`,
+        detalhe: `Ordens: ${atrasadas.map((o) => `${o.opId} (+${o.atrasoHoras}h)`).join(", ")}`,
+        impacto: "Eleva aderência",
         targetTab: "pcp",
       });
     }
@@ -926,9 +881,9 @@ export function App() {
         area: "PCP",
         areaLabel: "PCP",
         prioridade: "BAIXA",
-        titulo: "Linhas de produção balanceadas e aderentes ao plano",
-        detalhe: "Sem sobrecarga de horas ou atrasos críticos nas OPs.",
-        impacto: "Sustentar ritmo da fábrica",
+        titulo: "Linhas balanceadas e dentro da capacidade",
+        detalhe: `Aderência ao plano em ${formatNumber(pcpKpis.aderenciaPlano, 1)}%`,
+        impacto: "Produção no ritmo",
         targetTab: "pcp",
       });
     }
@@ -943,15 +898,14 @@ export function App() {
 
     if (foraPrazo.length > 0) {
       const valorAtraso = foraPrazo.reduce((acc, d) => acc + d.valorCarga, 0);
-      const transp = Array.from(new Set(foraPrazo.map((d) => d.transportadora))).join(", ");
       list.push({
         id: "dist-prazo",
         area: "DISTRIBUICAO",
         areaLabel: "Distribuição",
         prioridade: "ALTA",
-        titulo: `Auditar ${foraPrazo.length} embarque(s) entregue(s) fora do prazo`,
-        detalhe: `Transportadoras: ${transp}. Valor em atraso: ${formatCurrency(valorAtraso)}.`,
-        impacto: "Eleva On-Time no OTIF",
+        titulo: `Auditar ${foraPrazo.length} entrega(s) fora do prazo (${formatCurrency(valorAtraso)})`,
+        detalhe: `Transportadoras: ${Array.from(new Set(foraPrazo.map((d) => d.transportadora))).join(", ")}`,
+        impacto: `Eleva OTIF (atual ${formatNumber(distKpis.otifPct, 1)}%)`,
         targetTab: "distribuicao",
       });
     }
@@ -962,11 +916,9 @@ export function App() {
         area: "DISTRIBUICAO",
         areaLabel: "Distribuição",
         prioridade: "MEDIA",
-        titulo: `Tratar ${incompletos.length} entrega(s) com divergência de completude`,
-        detalhe: `Pedidos: ${incompletos
-          .map((d) => `${d.pedidoId} (${d.ufDestino})`)
-          .join(", ")}.`,
-        impacto: "Melhora In-Full no OTIF",
+        titulo: `Resolver ${incompletos.length} embarque(s) com entrega parcial`,
+        detalhe: `Pedidos: ${incompletos.map((d) => `${d.pedidoId} (${d.ufDestino})`).join(", ")}`,
+        impacto: "Recupera In-Full",
         targetTab: "distribuicao",
       });
     }
@@ -977,9 +929,9 @@ export function App() {
         area: "DISTRIBUICAO",
         areaLabel: "Distribuição",
         prioridade: "BAIXA",
-        titulo: "Expedição e entregas operando dentro do SLA e completude",
-        detalhe: `OTIF atual em ${formatNumber(distKpis.otifPct, 1)}%.`,
-        impacto: "Manter nível de serviço logístico",
+        titulo: "Entregas dentro do SLA e completude",
+        detalhe: `OTIF em ${formatNumber(distKpis.otifPct, 1)}%`,
+        impacto: "SLA atendido",
         targetTab: "distribuicao",
       });
     }
@@ -988,7 +940,9 @@ export function App() {
   }, [distData, distKpis.otifPct]);
 
   const executiveActionPlan: ActionPlanItem[] = useMemo(() => {
-    return [...stockActions, ...supplyActions, ...pcpActions, ...distributionActions];
+    const all = [...stockActions, ...supplyActions, ...pcpActions, ...distributionActions];
+    const rank = { ALTA: 0, MEDIA: 1, BAIXA: 2 };
+    return all.sort((a, b) => rank[a.prioridade] - rank[b.prioridade]);
   }, [stockActions, supplyActions, pcpActions, distributionActions]);
 
   const filteredActionPlan = useMemo(() => {
@@ -1040,8 +994,8 @@ export function App() {
       const result = await parseStockSpreadsheet(file);
       if (result.rows.length > 0) {
         setStockData(result.rows);
-        setStockSourceLabel(`Planilha: ${file.name} (${result.rows.length} SKUs)`);
-        setImportSuccess(`Estoque atualizado com ${result.rows.length} SKUs e salvo no navegador.`);
+        setStockSourceLabel(`${file.name} (${result.rows.length} SKUs)`);
+        setImportSuccess(`Estoque atualizado (${result.rows.length} SKUs).`);
       } else {
         setImportWarnings(["Nenhuma linha válida de estoque foi encontrada."]);
       }
@@ -1062,8 +1016,8 @@ export function App() {
       const result = await parseSuppliesSpreadsheet(file);
       if (result.rows.length > 0) {
         setSuppliesData(result.rows);
-        setSuppliesSourceLabel(`Planilha: ${file.name} (${result.rows.length} POs)`);
-        setImportSuccess(`Suprimentos atualizados com ${result.rows.length} POs e salvos no navegador.`);
+        setSuppliesSourceLabel(`${file.name} (${result.rows.length} POs)`);
+        setImportSuccess(`Suprimentos atualizados (${result.rows.length} POs).`);
       } else {
         setImportWarnings(["Nenhuma ordem de compra válida foi encontrada."]);
       }
@@ -1084,8 +1038,10 @@ export function App() {
       const result = await parsePcpSpreadsheet(file);
       if (result.rows.length > 0) {
         setPcpData(result.rows);
-        setPcpSourceLabel(`Planilha: ${file.name} (${result.rows.length} OPs)`);
-        setImportSuccess(`PCP atualizado com ${result.rows.length} OPs e salvo no navegador.`);
+        setPcpSourceLabel(`${file.name} (${result.rows.length} OPs)`);
+        setImportSuccess(`PCP atualizado (${result.rows.length} OPs).`);
+      } else {
+        setImportWarnings(["Nenhuma ordem de produção válida foi encontrada."]);
       }
       if (result.warnings.length > 0) setImportWarnings(result.warnings);
     } catch (err) {
@@ -1104,10 +1060,10 @@ export function App() {
       const result = await parseDistributionSpreadsheet(file);
       if (result.rows.length > 0) {
         setDistData(result.rows);
-        setDistSourceLabel(`Planilha: ${file.name} (${result.rows.length} Embarques)`);
-        setImportSuccess(
-          `Distribuição atualizada com ${result.rows.length} embarques e salva no navegador.`
-        );
+        setDistSourceLabel(`${file.name} (${result.rows.length} Embarques)`);
+        setImportSuccess(`Distribuição atualizada (${result.rows.length} embarques).`);
+      } else {
+        setImportWarnings(["Nenhum embarque válido foi encontrado."]);
       }
       if (result.warnings.length > 0) setImportWarnings(result.warnings);
     } catch (err) {
@@ -1124,12 +1080,12 @@ export function App() {
     setSuppliesData(INITIAL_SUPPLIES_DATA);
     setPcpData(INITIAL_PCP_DATA);
     setDistData(INITIAL_DISTRIBUTION_DATA);
-    setStockSourceLabel("Base Inicial (30 SKUs • Estoque)");
-    setSuppliesSourceLabel("Base Inicial (8 POs • Suprimentos)");
-    setPcpSourceLabel("Base Inicial (6 OPs • PCP)");
-    setDistSourceLabel("Base Inicial (8 Embarques • Distribuição)");
+    setStockSourceLabel("Base Inicial (30 SKUs)");
+    setSuppliesSourceLabel("Base Inicial (8 POs)");
+    setPcpSourceLabel("Base Inicial (6 OPs)");
+    setDistSourceLabel("Base Inicial (8 Embarques)");
     setImportWarnings([]);
-    setImportSuccess("Base inicial restaurada em todas as áreas.");
+    setImportSuccess("Base inicial restaurada.");
     Object.values(STORAGE_KEYS).forEach((key) => {
       try {
         localStorage.removeItem(key);
@@ -1142,7 +1098,7 @@ export function App() {
   const handleExportActionPlanCsv = (areaName: string, items: ActionPlanItem[]) => {
     downloadCsv(
       `nexus_plano_acao_${areaName.toLowerCase()}.csv`,
-      ["Area", "Prioridade", "Acao", "Detalhe", "Impacto Esperado"],
+      ["Area", "Prioridade", "Acao", "Detalhe", "Impacto"],
       items.map((a) => [a.areaLabel, a.prioridade, a.titulo, a.detalhe, a.impacto])
     );
   };
@@ -1277,67 +1233,43 @@ export function App() {
     );
   };
 
-  const renderSectorActionBlock = (
-    title: string,
-    subtitle: string,
-    actions: ActionPlanItem[],
-    accentBorder: string
-  ) => (
-    <div className={`rounded-2xl border ${accentBorder} bg-slate-900/90 p-5 space-y-3.5`}>
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-emerald-400">
-            <ClipboardList className="h-4 w-4" />
-          </div>
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-white">
-              {title} ({actions.length})
-            </h3>
-            <p className="text-xs text-slate-400">{subtitle}</p>
-          </div>
-        </div>
+  const renderCleanSectorActionStrip = (sectorKey: string, actions: ActionPlanItem[]) => (
+    <div className="rounded-xl border border-slate-800 bg-slate-900/60 divide-y divide-slate-800/80">
+      <div className="px-4 py-2.5 flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+          Plano de Ação Prioritário
+        </span>
         <button
-          onClick={() => handleExportActionPlanCsv(title, actions)}
-          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+          onClick={() => handleExportActionPlanCsv(sectorKey, actions)}
+          className="text-xs text-slate-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
         >
-          <Download className="h-3.5 w-3.5" />
-          Exportar Plano (.csv)
+          <Download className="h-3 w-3" />
+          Exportar plano
         </button>
       </div>
-
-      <div className="space-y-2.5">
-        {actions.map((act, idx) => (
-          <div
-            key={act.id}
-            className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3"
-          >
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-mono text-slate-500">#{idx + 1}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                    act.prioridade === "ALTA"
-                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                      : act.prioridade === "MEDIA"
-                      ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                      : "bg-sky-500/15 text-sky-300 border-sky-500/30"
-                  }`}
-                >
-                  Prioridade{" "}
-                  {act.prioridade === "ALTA"
-                    ? "Alta"
-                    : act.prioridade === "MEDIA"
-                    ? "Média"
-                    : "Baixa"}
-                </span>
-                <span className="text-xs text-emerald-300 font-medium">• {act.impacto}</span>
-              </div>
-              <div className="text-sm font-semibold text-white">{act.titulo}</div>
+      {actions.map((act) => (
+        <div
+          key={act.id}
+          className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+        >
+          <div className="flex items-start sm:items-center gap-3">
+            <span
+              className={`mt-0.5 sm:mt-0 h-2 w-2 rounded-full shrink-0 ${
+                act.prioridade === "ALTA"
+                  ? "bg-rose-400"
+                  : act.prioridade === "MEDIA"
+                  ? "bg-amber-400"
+                  : "bg-emerald-400"
+              }`}
+            />
+            <div>
+              <div className="text-sm font-medium text-white">{act.titulo}</div>
               <div className="text-xs text-slate-400">{act.detalhe}</div>
             </div>
           </div>
-        ))}
-      </div>
+          <span className="text-xs font-medium text-emerald-300 shrink-0">{act.impacto}</span>
+        </div>
+      ))}
     </div>
   );
 
@@ -1372,39 +1304,32 @@ export function App() {
         onChange={handleDistUpload}
       />
 
-      <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <header className="border-b border-slate-800/90 bg-slate-900/90 backdrop-blur sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-              <Layers className="h-5 w-5" />
+            <div className="h-9 w-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Layers className="h-4 w-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-                  NEXUS BUSINESS
-                </h1>
-                <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  Supply Chain Intelligence
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Auditoria por Planilha (.csv / .xlsx) • Persistência Local no Navegador
-              </p>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
+                NEXUS BUSINESS
+              </h1>
+              <span className="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                Supply Chain Intelligence
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleResetDefaultData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Repor Base Inicial
-            </button>
-          </div>
+          <button
+            onClick={handleResetDefaultData}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800 transition cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Repor Base
+          </button>
         </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto gap-1 border-t border-slate-800/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto gap-1 border-t border-slate-800/60">
           {[
             { id: "executiva", label: "Visão Executiva", icon: BarChart3 },
             { id: "estoque", label: "Cobertura de Estoque", icon: Package },
@@ -1418,10 +1343,10 @@ export function App() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as TabId)}
-                className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? "border-emerald-400 text-emerald-300 bg-slate-800/40"
-                    : "border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                    ? "border-emerald-400 text-white"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -1434,35 +1359,26 @@ export function App() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         {importSuccess && (
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 flex items-center justify-between gap-3 text-sm text-emerald-200">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>{importSuccess}</span>
-            </div>
-            <button
-              onClick={() => setImportSuccess("")}
-              className="text-xs text-emerald-300 hover:underline cursor-pointer"
-            >
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-4 py-2.5 flex items-center justify-between text-xs text-emerald-200">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              {importSuccess}
+            </span>
+            <button onClick={() => setImportSuccess("")} className="hover:underline cursor-pointer">
               Fechar
             </button>
           </div>
         )}
 
         {importWarnings.length > 0 && (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-950/40 p-4 space-y-1.5 text-sm text-amber-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-semibold text-amber-300">
-                <AlertTriangle className="h-4 w-4" />
-                <span>Avisos de Saneamento ({importWarnings.length})</span>
-              </div>
-              <button
-                onClick={() => setImportWarnings([])}
-                className="text-xs text-amber-300 hover:underline cursor-pointer"
-              >
+          <div className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-3.5 text-xs text-amber-200 space-y-1">
+            <div className="flex items-center justify-between font-semibold text-amber-300">
+              <span>Avisos de importação ({importWarnings.length})</span>
+              <button onClick={() => setImportWarnings([])} className="hover:underline cursor-pointer">
                 Limpar
               </button>
             </div>
-            <ul className="list-disc list-inside text-xs space-y-0.5 text-amber-100/90">
+            <ul className="list-disc list-inside text-amber-100/85">
               {importWarnings.map((w, idx) => (
                 <li key={idx}>{w}</li>
               ))}
@@ -1472,139 +1388,127 @@ export function App() {
 
         {activeTab === "executiva" && (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-semibold text-white">
-                  Painel Executivo Integrado — Todos os Setores
-                </h2>
-                <p className="text-xs text-slate-400">
-                  {stockSourceLabel} • {suppliesSourceLabel} • {pcpSourceLabel} • {distSourceLabel}
-                </p>
-              </div>
-              <div className="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-lg">
-                <ShieldCheck className="h-4 w-4" />
-                Dados importados ficam salvos no navegador
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <div
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <button
                 onClick={() => setActiveTab("estoque")}
-                className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-emerald-500/50 transition cursor-pointer space-y-3"
+                className={`text-left rounded-xl border border-slate-800 bg-slate-900/80 p-5 border-l-4 ${
+                  stockKpis.criticosCount > 0 ? "border-l-rose-500" : "border-l-emerald-500"
+                } hover:bg-slate-900 transition cursor-pointer space-y-2`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                    Cobertura de Estoque
-                  </span>
-                  <Package className="h-4 w-4 text-emerald-400" />
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span className="font-semibold uppercase tracking-wider">Estoque</span>
+                  <Package className="h-4 w-4 text-slate-400" />
                 </div>
-                <div>
-                  <div className="text-2xl font-bold text-white">
-                    {formatCurrency(stockKpis.valorTotal)}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    {stockKpis.totalSkus} SKUs • Cobertura média {formatNumber(stockKpis.coberturaMedia, 1)}d
-                  </div>
+                <div className="text-2xl font-bold text-white">
+                  {formatCurrency(stockKpis.valorTotal)}
                 </div>
-                <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                  <span className="text-rose-400 font-medium">{stockKpis.criticosCount} críticos (&lt;20d)</span>
-                  <span className="text-amber-400 font-medium">{stockKpis.excessosCount} excesso (&gt;60d)</span>
+                <div className="text-xs text-slate-300">
+                  {stockKpis.criticosCount > 0 ? (
+                    <span className="text-rose-400 font-medium">
+                      {stockKpis.criticosCount} críticos (&lt;20d)
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 font-medium">Sem ruptura crítica</span>
+                  )}
+                  <span className="text-slate-500"> • </span>
+                  <span className="text-slate-400">{stockKpis.excessosCount} em excesso</span>
                 </div>
-              </div>
+              </button>
 
-              <div
+              <button
                 onClick={() => setActiveTab("suprimentos")}
-                className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-sky-500/50 transition cursor-pointer space-y-3"
+                className={`text-left rounded-xl border border-slate-800 bg-slate-900/80 p-5 border-l-4 ${
+                  supplyKpis.atrasadosCount > 0 ? "border-l-rose-500" : "border-l-emerald-500"
+                } hover:bg-slate-900 transition cursor-pointer space-y-2`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-sky-400">
-                    Suprimentos & Compras
-                  </span>
-                  <ShoppingCart className="h-4 w-4 text-sky-400" />
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span className="font-semibold uppercase tracking-wider">Suprimentos</span>
+                  <ShoppingCart className="h-4 w-4 text-slate-400" />
                 </div>
-                <div>
-                  <div className="text-2xl font-bold text-white">
-                    {formatCurrency(supplyKpis.valorTotalAberto)}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    {supplyKpis.totalPos} POs • Lead time {formatNumber(supplyKpis.leadTimeMedio, 1)}d
-                  </div>
+                <div className="text-2xl font-bold text-white">
+                  {formatCurrency(supplyKpis.valorTotalAberto)}
                 </div>
-                <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                  <span className="text-rose-400 font-medium">{supplyKpis.atrasadosCount} em atraso</span>
-                  <span className="text-sky-300 font-medium">{supplyKpis.reporAgoraCount} repor agora</span>
+                <div className="text-xs text-slate-300">
+                  {supplyKpis.atrasadosCount > 0 ? (
+                    <span className="text-rose-400 font-medium">
+                      {supplyKpis.atrasadosCount} POs em atraso
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 font-medium">POs no prazo</span>
+                  )}
+                  <span className="text-slate-500"> • </span>
+                  <span className="text-slate-400">{supplyKpis.reporAgoraCount} repor agora</span>
                 </div>
-              </div>
+              </button>
 
-              <div
+              <button
                 onClick={() => setActiveTab("pcp")}
-                className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-violet-500/50 transition cursor-pointer space-y-3"
+                className={`text-left rounded-xl border border-slate-800 bg-slate-900/80 p-5 border-l-4 ${
+                  pcpKpis.gargalosCount > 0 ? "border-l-amber-500" : "border-l-emerald-500"
+                } hover:bg-slate-900 transition cursor-pointer space-y-2`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-violet-400">
-                    PCP & Capacidade
-                  </span>
-                  <Factory className="h-4 w-4 text-violet-400" />
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span className="font-semibold uppercase tracking-wider">PCP</span>
+                  <Factory className="h-4 w-4 text-slate-400" />
                 </div>
-                <div>
-                  <div className="text-2xl font-bold text-white">
-                    {formatNumber(pcpKpis.aderenciaPlano, 1)}%
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    Aderência ao plano • Ocupação {formatNumber(pcpKpis.ocupacaoMedia, 1)}%
-                  </div>
+                <div className="text-2xl font-bold text-white">
+                  {formatNumber(pcpKpis.aderenciaPlano, 1)}%
                 </div>
-                <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                  <span className="text-amber-400 font-medium">{pcpKpis.gargalosCount} linhas em sobrecarga</span>
-                  <span className="text-slate-300">{pcpKpis.totalOrdens} OPs</span>
+                <div className="text-xs text-slate-300">
+                  {pcpKpis.gargalosCount > 0 ? (
+                    <span className="text-amber-400 font-medium">
+                      {pcpKpis.gargalosCount} linhas em gargalo
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 font-medium">Capacidade balanceada</span>
+                  )}
+                  <span className="text-slate-500"> • </span>
+                  <span className="text-slate-400">Ocupação {formatNumber(pcpKpis.ocupacaoMedia, 0)}%</span>
                 </div>
-              </div>
+              </button>
 
-              <div
+              <button
                 onClick={() => setActiveTab("distribuicao")}
-                className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-amber-500/50 transition cursor-pointer space-y-3"
+                className={`text-left rounded-xl border border-slate-800 bg-slate-900/80 p-5 border-l-4 ${
+                  distKpis.otifPct < 90 ? "border-l-rose-500" : "border-l-emerald-500"
+                } hover:bg-slate-900 transition cursor-pointer space-y-2`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
-                    Distribuição & OTIF
-                  </span>
-                  <Truck className="h-4 w-4 text-amber-400" />
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span className="font-semibold uppercase tracking-wider">Distribuição</span>
+                  <Truck className="h-4 w-4 text-slate-400" />
                 </div>
-                <div>
-                  <div className="text-2xl font-bold text-white">
-                    {formatNumber(distKpis.otifPct, 1)}%
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    OTIF • Carga {formatCurrency(distKpis.valorTransportado)}
-                  </div>
+                <div className="text-2xl font-bold text-white">
+                  {formatNumber(distKpis.otifPct, 1)}% OTIF
                 </div>
-                <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                  <span className="text-rose-400 font-medium">{distKpis.atrasosEntrega} fora do prazo</span>
-                  <span className="text-slate-300">Lead time {formatNumber(distKpis.leadTimeMedio, 1)}d</span>
+                <div className="text-xs text-slate-300">
+                  {distKpis.atrasosEntrega > 0 ? (
+                    <span className="text-rose-400 font-medium">
+                      {distKpis.atrasosEntrega} fora do prazo
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 font-medium">100% no prazo</span>
+                  )}
+                  <span className="text-slate-500"> • </span>
+                  <span className="text-slate-400">LT {formatNumber(distKpis.leadTimeMedio, 1)}d</span>
                 </div>
-              </div>
+              </button>
             </div>
 
-            <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/90 p-5 space-y-4 shadow-lg">
-              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                    <ClipboardList className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white">
-                      Plano de Ação Executivo ({filteredActionPlan.length})
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      Consolidação de prioridades de Estoque, Suprimentos, PCP e Distribuição
-                    </p>
-                  </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    Plano de Ação Executivo ({filteredActionPlan.length})
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Prioridades imediatas ordenadas por criticidade operacional
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
-                      { id: "TODAS", label: "Todas" },
+                      { id: "TODAS", label: "Todos" },
                       { id: "ESTOQUE", label: "Estoque" },
                       { id: "SUPRIMENTOS", label: "Suprimentos" },
                       { id: "PCP", label: "PCP" },
@@ -1623,147 +1527,70 @@ export function App() {
                       {btn.label}
                     </button>
                   ))}
+                  <button
+                    onClick={() => handleExportActionPlanCsv("executivo", filteredActionPlan)}
+                    className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white bg-slate-800 border border-slate-700 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    CSV
+                  </button>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                {filteredActionPlan.map((act, idx) => (
+              <div className="divide-y divide-slate-800/80">
+                {filteredActionPlan.map((act) => (
                   <div
                     key={act.id}
-                    className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 hover:border-slate-700 transition"
+                    className="px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 hover:bg-slate-800/30 transition"
                   >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-mono text-slate-500">#{idx + 1}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                            act.prioridade === "ALTA"
-                              ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                              : act.prioridade === "MEDIA"
-                              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                              : "bg-sky-500/15 text-sky-300 border-sky-500/30"
-                          }`}
-                        >
-                          Prioridade{" "}
-                          {act.prioridade === "ALTA"
-                            ? "Alta"
+                    <div className="flex items-start gap-3.5">
+                      <span
+                        className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${
+                          act.prioridade === "ALTA"
+                            ? "bg-rose-500"
                             : act.prioridade === "MEDIA"
-                            ? "Média"
-                            : "Baixa"}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-200">
-                          {act.areaLabel}
-                        </span>
-                        <span className="text-xs text-emerald-300 font-medium">
-                          • {act.impacto}
-                        </span>
+                            ? "bg-amber-400"
+                            : "bg-emerald-400"
+                        }`}
+                      />
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            {act.areaLabel}
+                          </span>
+                          <span className="text-slate-600">•</span>
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              act.prioridade === "ALTA"
+                                ? "text-rose-400"
+                                : act.prioridade === "MEDIA"
+                                ? "text-amber-400"
+                                : "text-emerald-400"
+                            }`}
+                          >
+                            {act.prioridade === "ALTA"
+                              ? "Alta Prioridade"
+                              : act.prioridade === "MEDIA"
+                              ? "Média Prioridade"
+                              : "Normal"}
+                          </span>
+                          <span className="text-slate-600">•</span>
+                          <span className="text-xs text-emerald-300 font-medium">{act.impacto}</span>
+                        </div>
+                        <div className="text-sm font-semibold text-white">{act.titulo}</div>
+                        <div className="text-xs text-slate-400">{act.detalhe}</div>
                       </div>
-                      <div className="text-sm font-semibold text-white">{act.titulo}</div>
-                      <div className="text-xs text-slate-400">{act.detalhe}</div>
                     </div>
 
                     <button
                       onClick={() => setActiveTab(act.targetTab)}
-                      className="self-start lg:self-center px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 whitespace-nowrap cursor-pointer"
+                      className="self-start lg:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 whitespace-nowrap cursor-pointer"
                     >
-                      Abrir {act.areaLabel} →
+                      Resolver
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-emerald-400 flex items-center gap-2">
-                    <Package className="h-4 w-4" />
-                    Estoque — Ruptura & Excesso
-                  </h3>
-                  <button
-                    onClick={() => setActiveTab("estoque")}
-                    className="text-xs text-emerald-300 hover:underline cursor-pointer"
-                  >
-                    Detalhar →
-                  </button>
-                </div>
-                <p className="text-xs text-slate-400">
-                  {stockKpis.criticosCount} SKUs críticos (&lt;20d), {stockKpis.saudaveisCount} saudáveis (20-60d) e{" "}
-                  {stockKpis.excessosCount} em excesso ({formatCurrency(stockKpis.valorExcesso)}).
-                </p>
-                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
-                  <span className="font-semibold text-emerald-300">Foco: </span>
-                  {stockActions[0]?.titulo}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-sky-400 flex items-center gap-2">
-                    <ShoppingCart className="h-4 w-4" />
-                    Suprimentos — Pedidos & Atrasos
-                  </h3>
-                  <button
-                    onClick={() => setActiveTab("suprimentos")}
-                    className="text-xs text-sky-300 hover:underline cursor-pointer"
-                  >
-                    Detalhar →
-                  </button>
-                </div>
-                <p className="text-xs text-slate-400">
-                  {supplyKpis.atrasadosCount} PO(s) em atraso e {supplyKpis.reporAgoraCount} item(ns) sinalizados
-                  para reposição imediata em {formatCurrency(supplyKpis.valorTotalAberto)}.
-                </p>
-                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
-                  <span className="font-semibold text-sky-300">Foco: </span>
-                  {supplyActions[0]?.titulo}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-violet-400 flex items-center gap-2">
-                    <Factory className="h-4 w-4" />
-                    PCP — Plano & Gargalos de Linha
-                  </h3>
-                  <button
-                    onClick={() => setActiveTab("pcp")}
-                    className="text-xs text-violet-300 hover:underline cursor-pointer"
-                  >
-                    Detalhar →
-                  </button>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Aderência de {formatNumber(pcpKpis.aderenciaPlano, 1)}%, ocupação média de{" "}
-                  {formatNumber(pcpKpis.ocupacaoMedia, 1)}% e {pcpKpis.gargalosCount} linha(s) acima de 100%.
-                </p>
-                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
-                  <span className="font-semibold text-violet-300">Foco: </span>
-                  {pcpActions[0]?.titulo}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-amber-400 flex items-center gap-2">
-                    <Truck className="h-4 w-4" />
-                    Distribuição — OTIF & Prazo de Entrega
-                  </h3>
-                  <button
-                    onClick={() => setActiveTab("distribuicao")}
-                    className="text-xs text-amber-300 hover:underline cursor-pointer"
-                  >
-                    Detalhar →
-                  </button>
-                </div>
-                <p className="text-xs text-slate-400">
-                  OTIF em {formatNumber(distKpis.otifPct, 1)}%, {distKpis.atrasosEntrega} embarque(s) fora do
-                  prazo e lead time médio de {formatNumber(distKpis.leadTimeMedio, 1)} dias.
-                </p>
-                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
-                  <span className="font-semibold text-amber-300">Foco: </span>
-                  {distributionActions[0]?.titulo}
-                </div>
               </div>
             </div>
           </div>
@@ -1771,64 +1598,59 @@ export function App() {
 
         {activeTab === "estoque" && (
           <div className="space-y-5">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">Cobertura de Estoque & Curva ABC</h2>
+                <h2 className="text-lg font-semibold text-white">Cobertura de Estoque</h2>
                 <p className="text-xs text-slate-400">{stockSourceLabel}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   onClick={() => stockFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  Importar Planilha (.csv / .xlsx)
+                  Importar Planilha
                 </button>
                 <button
                   onClick={handleExportStockCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Exportar CSV (.csv)
+                  Exportar CSV
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-                <div className="text-xs text-slate-400">Valor Total em Estoque</div>
+                <div className="text-xs text-slate-400">Valor Total</div>
                 <div className="text-xl font-bold text-white mt-1">
                   {formatCurrency(stockKpis.valorTotal)}
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">{stockKpis.totalSkus} SKUs</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{stockKpis.totalSkus} SKUs</div>
               </div>
-              <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4">
-                <div className="text-xs text-rose-300">Crítico (&lt; 20 dias)</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-rose-500">
+                <div className="text-xs text-slate-400">Crítico (&lt; 20d)</div>
                 <div className="text-xl font-bold text-rose-400 mt-1">{stockKpis.criticosCount} SKUs</div>
-                <div className="text-[11px] text-rose-200/70 mt-1">Risco de ruptura</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Risco de ruptura</div>
               </div>
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4">
-                <div className="text-xs text-emerald-300">Saudável (20 a 60 dias)</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-emerald-500">
+                <div className="text-xs text-slate-400">Saudável (20-60d)</div>
                 <div className="text-xl font-bold text-emerald-400 mt-1">{stockKpis.saudaveisCount} SKUs</div>
-                <div className="text-[11px] text-emerald-200/70 mt-1">Faixa adequada</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Faixa ideal</div>
               </div>
-              <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4">
-                <div className="text-xs text-amber-300">Excesso (&gt; 60 dias)</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-amber-500">
+                <div className="text-xs text-slate-400">Excesso (&gt; 60d)</div>
                 <div className="text-xl font-bold text-amber-400 mt-1">{stockKpis.excessosCount} SKUs</div>
-                <div className="text-[11px] text-amber-200/80 mt-1">
-                  {formatCurrency(stockKpis.valorExcesso)} imobilizados
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {formatCurrency(stockKpis.valorExcesso)}
                 </div>
               </div>
             </div>
 
-            {renderSectorActionBlock(
-              "Plano de Ação — Estoque",
-              "Ações de reposição emergencial, prioridade Curva A e redução de excesso",
-              stockActions,
-              "border-emerald-500/30"
-            )}
+            {renderCleanSectorActionStrip("estoque", stockActions)}
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 flex flex-col lg:flex-row gap-3 justify-between">
+            <div className="flex flex-col lg:flex-row gap-3 justify-between">
               <div className="relative flex-1">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -1836,13 +1658,10 @@ export function App() {
                   value={stockSearch}
                   onChange={(e) => setStockSearch(e.target.value)}
                   placeholder="Filtrar por SKU ou descrição..."
-                  className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-slate-400 inline-flex items-center gap-1">
-                  <Filter className="h-3.5 w-3.5" /> Status:
-                </span>
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(["TODOS", "CRITICO", "SAUDAVEL", "EXCESSO"] as StockStatusFilter[]).map((st) => (
                   <button
                     key={st}
@@ -1850,37 +1669,36 @@ export function App() {
                     className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
                       stockStatusFilter === st
                         ? "bg-emerald-600 text-white"
-                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        : "bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800"
                     }`}
                   >
                     {st === "TODOS"
                       ? "Todos"
                       : st === "CRITICO"
-                      ? "Crítico (<20d)"
+                      ? "Crítico"
                       : st === "SAUDAVEL"
-                      ? "Saudável (20-60d)"
-                      : "Excesso (>60d)"}
+                      ? "Saudável"
+                      : "Excesso"}
                   </button>
                 ))}
 
-                <span className="text-xs text-slate-400 ml-2">ABC:</span>
                 {(["TODOS", "A", "B", "C"] as AbcFilter[]).map((abc) => (
                   <button
                     key={abc}
                     onClick={() => setStockAbcFilter(abc)}
                     className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
                       stockAbcFilter === abc
-                        ? "bg-sky-600 text-white"
-                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        ? "bg-slate-700 text-white"
+                        : "bg-slate-900 text-slate-400 border border-slate-800 hover:bg-slate-800"
                     }`}
                   >
-                    {abc}
+                    {abc === "TODOS" ? "ABC" : `Classe ${abc}`}
                   </button>
                 ))}
 
                 <button
                   onClick={() => setStockSortBy(stockSortBy === "valor" ? "cobertura" : "valor")}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs bg-slate-800 text-slate-200 border border-slate-700 cursor-pointer ml-1"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer"
                 >
                   <ArrowUpDown className="h-3 w-3" />
                   {stockSortBy === "valor" ? "Valor R$" : "Menor Cobertura"}
@@ -1888,7 +1706,7 @@ export function App() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
@@ -1900,7 +1718,6 @@ export function App() {
                       <th className="py-3 px-3 text-right">Demanda/Dia</th>
                       <th className="py-3 px-3 text-right">Cobertura</th>
                       <th className="py-3 px-3 text-center">Status</th>
-                      <th className="py-3 px-3 text-right">Ponto Pedido</th>
                       <th className="py-3 px-3 text-right">Sugestão</th>
                       <th className="py-3 px-4 text-right">Valor Estoque</th>
                     </tr>
@@ -1918,7 +1735,7 @@ export function App() {
                         <td className="py-2.5 px-3 text-right text-slate-200">
                           {item.saldo.toLocaleString("pt-BR")}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-300">
+                        <td className="py-2.5 px-3 text-right text-slate-400">
                           {formatNumber(item.demanda_media_dia, 1)}
                         </td>
                         <td className="py-2.5 px-3 text-right font-semibold text-white">
@@ -1926,12 +1743,12 @@ export function App() {
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
                               item.statusCobertura === "CRITICO"
-                                ? "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                                ? "bg-rose-500/15 text-rose-300"
                                 : item.statusCobertura === "SAUDAVEL"
-                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                                : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                                ? "bg-emerald-500/15 text-emerald-300"
+                                : "bg-amber-500/15 text-amber-300"
                             }`}
                           >
                             {item.statusCobertura === "CRITICO"
@@ -1940,9 +1757,6 @@ export function App() {
                               ? "Saudável"
                               : "Excesso"}
                           </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-slate-300">
-                          {item.pontoPedido.toLocaleString("pt-BR")}
                         </td>
                         <td className="py-2.5 px-3 text-right font-semibold text-emerald-300">
                           {item.sugestaoCompra > 0
@@ -1963,25 +1777,25 @@ export function App() {
 
         {activeTab === "suprimentos" && (
           <div className="space-y-5">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">Suprimentos & Pedidos em Aberto</h2>
+                <h2 className="text-lg font-semibold text-white">Suprimentos & Compras</h2>
                 <p className="text-xs text-slate-400">{suppliesSourceLabel}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   onClick={() => suppliesFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  Importar Planilha (.csv / .xlsx)
+                  Importar Planilha
                 </button>
                 <button
                   onClick={handleExportSuppliesCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Exportar CSV (.csv)
+                  Exportar CSV
                 </button>
               </div>
             </div>
@@ -1992,39 +1806,34 @@ export function App() {
                 <div className="text-xl font-bold text-white mt-1">
                   {formatCurrency(supplyKpis.valorTotalAberto)}
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">{supplyKpis.totalPos} POs</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{supplyKpis.totalPos} POs</div>
               </div>
-              <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4">
-                <div className="text-xs text-rose-300">Pedidos em Atraso</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-rose-500">
+                <div className="text-xs text-slate-400">Pedidos em Atraso</div>
                 <div className="text-xl font-bold text-rose-400 mt-1">
                   {supplyKpis.atrasadosCount} POs
                 </div>
-                <div className="text-[11px] text-rose-200/70 mt-1">Atraso &gt; 0 dia</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Atraso &gt; 0 dia</div>
               </div>
-              <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4">
-                <div className="text-xs text-sky-300">Repor Agora</div>
-                <div className="text-xl font-bold text-sky-400 mt-1">
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-amber-500">
+                <div className="text-xs text-slate-400">Repor Agora</div>
+                <div className="text-xl font-bold text-amber-400 mt-1">
                   {supplyKpis.reporAgoraCount} itens
                 </div>
-                <div className="text-[11px] text-sky-200/70 mt-1">Cobertura &lt; 20d ou atraso</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Prioridade imediata</div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <div className="text-xs text-slate-400">Lead Time Médio</div>
                 <div className="text-xl font-bold text-white mt-1">
                   {formatNumber(supplyKpis.leadTimeMedio, 1)} dias
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">Média dos POs</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Média dos POs</div>
               </div>
             </div>
 
-            {renderSectorActionBlock(
-              "Plano de Ação — Suprimentos",
-              "Cobrança de fornecedores em atraso, aceleração de reposição e lead time",
-              supplyActions,
-              "border-sky-500/30"
-            )}
+            {renderCleanSectorActionStrip("suprimentos", supplyActions)}
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 flex flex-col md:flex-row gap-3 justify-between">
+            <div className="flex flex-col md:flex-row gap-3 justify-between">
               <div className="relative flex-1">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -2032,10 +1841,10 @@ export function App() {
                   value={supplySearch}
                   onChange={(e) => setSupplySearch(e.target.value)}
                   placeholder="Buscar por PO, SKU ou descrição..."
-                  className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                  className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     { id: "TODOS", label: "Todos" },
@@ -2049,8 +1858,8 @@ export function App() {
                     onClick={() => setSupplyFilter(btn.id)}
                     className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
                       supplyFilter === btn.id
-                        ? "bg-sky-600 text-white"
-                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800"
                     }`}
                   >
                     {btn.label}
@@ -2059,7 +1868,7 @@ export function App() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
@@ -2078,10 +1887,10 @@ export function App() {
                   <tbody className="divide-y divide-slate-800/70">
                     {filteredSupplies.map((po) => (
                       <tr key={po.po_id} className="hover:bg-slate-800/40">
-                        <td className="py-2.5 px-4 font-mono font-semibold text-sky-300">
+                        <td className="py-2.5 px-4 font-mono font-semibold text-slate-200">
                           {po.po_id}
                         </td>
-                        <td className="py-2.5 px-4 font-mono text-slate-200">{po.sku}</td>
+                        <td className="py-2.5 px-4 font-mono text-slate-300">{po.sku}</td>
                         <td className="py-2.5 px-4 text-slate-200">{po.descricao}</td>
                         <td className="py-2.5 px-3 text-center font-bold text-slate-200">
                           {po.classe_abc}
@@ -2089,7 +1898,7 @@ export function App() {
                         <td className="py-2.5 px-3 text-right text-slate-200">
                           {po.qtd_aberta.toLocaleString("pt-BR")}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-300">
+                        <td className="py-2.5 px-3 text-right text-slate-400">
                           {po.lead_time_dias}d
                         </td>
                         <td className="py-2.5 px-3 text-right">
@@ -2101,11 +1910,11 @@ export function App() {
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           {po.reporAgora ? (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300">
                               Repor Agora
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300">
                               Regular
                             </span>
                           )}
@@ -2124,68 +1933,63 @@ export function App() {
 
         {activeTab === "pcp" && (
           <div className="space-y-5">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">PCP — Plano, Carga e Gargalos</h2>
+                <h2 className="text-lg font-semibold text-white">PCP — Plano & Capacidade</h2>
                 <p className="text-xs text-slate-400">{pcpSourceLabel}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   onClick={() => pcpFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-violet-600 hover:bg-violet-500 text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  Importar Planilha (.csv / .xlsx)
+                  Importar Planilha
                 </button>
                 <button
                   onClick={handleExportPcpCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Exportar CSV (.csv)
+                  Exportar CSV
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="rounded-xl border border-violet-500/30 bg-violet-950/20 p-4">
-                <div className="text-xs text-violet-300">Aderência ao Plano</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <div className="text-xs text-slate-400">Aderência ao Plano</div>
                 <div className="text-xl font-bold text-white mt-1">
                   {formatNumber(pcpKpis.aderenciaPlano, 1)}%
                 </div>
-                <div className="text-[11px] text-violet-200/70 mt-1">Realizado / Planejado</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Realizado / Planejado</div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <div className="text-xs text-slate-400">Ocupação de Capacidade</div>
                 <div className="text-xl font-bold text-white mt-1">
                   {formatNumber(pcpKpis.ocupacaoMedia, 1)}%
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">Alocadas / Capacidade</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Alocadas / Capacidade</div>
               </div>
-              <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4">
-                <div className="text-xs text-amber-300">Linhas em Sobrecarga</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-amber-500">
+                <div className="text-xs text-slate-400">Linhas em Sobrecarga</div>
                 <div className="text-xl font-bold text-amber-400 mt-1">
                   {pcpKpis.gargalosCount} linhas
                 </div>
-                <div className="text-[11px] text-amber-200/80 mt-1">Ocupação &gt; 100%</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Ocupação &gt; 100%</div>
               </div>
-              <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4">
-                <div className="text-xs text-rose-300">OPs com Atraso</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-rose-500">
+                <div className="text-xs text-slate-400">OPs com Atraso</div>
                 <div className="text-xl font-bold text-rose-400 mt-1">
                   {pcpKpis.ordensAtraso} ordens
                 </div>
-                <div className="text-[11px] text-rose-200/70 mt-1">Atraso horas &gt; 0</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Atraso horas &gt; 0</div>
               </div>
             </div>
 
-            {renderSectorActionBlock(
-              "Plano de Ação — PCP",
-              "Rebalanceamento de capacidade, recuperação de horas atrasadas e aderência ao plano",
-              pcpActions,
-              "border-violet-500/30"
-            )}
+            {renderCleanSectorActionStrip("pcp", pcpActions)}
 
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
@@ -2206,7 +2010,7 @@ export function App() {
                       const sobrecarga = ocupacao > 100;
                       return (
                         <tr key={op.opId} className="hover:bg-slate-800/40">
-                          <td className="py-2.5 px-4 font-mono font-semibold text-violet-300">
+                          <td className="py-2.5 px-4 font-mono font-semibold text-slate-200">
                             {op.opId}
                           </td>
                           <td className="py-2.5 px-4 text-slate-200">{op.linha}</td>
@@ -2224,11 +2028,11 @@ export function App() {
                           </td>
                           <td className="py-2.5 px-4 text-center">
                             {sobrecarga ? (
-                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300">
                                 Gargalo (+{op.atrasoHoras}h)
                               </span>
                             ) : (
-                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300">
                                 Balanceada
                               </span>
                             )}
@@ -2245,80 +2049,75 @@ export function App() {
 
         {activeTab === "distribuicao" && (
           <div className="space-y-5">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">Distribuição — OTIF e Prazo</h2>
+                <h2 className="text-lg font-semibold text-white">Distribuição & OTIF</h2>
                 <p className="text-xs text-slate-400">{distSourceLabel}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   onClick={() => distFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  Importar Planilha (.csv / .xlsx)
+                  Importar Planilha
                 </button>
                 <button
                   onClick={handleExportDistCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Exportar CSV (.csv)
+                  Exportar CSV
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4">
-                <div className="text-xs text-emerald-300">OTIF</div>
-                <div className="text-xl font-bold text-emerald-400 mt-1">
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-emerald-500">
+                <div className="text-xs text-slate-400">OTIF</div>
+                <div className="text-xl font-bold text-white mt-1">
                   {formatNumber(distKpis.otifPct, 1)}%
                 </div>
-                <div className="text-[11px] text-emerald-200/70 mt-1">No prazo e completo</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">No prazo e completo</div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <div className="text-xs text-slate-400">Valor Carga</div>
                 <div className="text-xl font-bold text-white mt-1">
                   {formatCurrency(distKpis.valorTransportado)}
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">
+                <div className="text-[11px] text-slate-500 mt-0.5">
                   {distKpis.totalEmbarques} embarques
                 </div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <div className="text-xs text-slate-400">Lead Time Médio</div>
                 <div className="text-xl font-bold text-white mt-1 flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-amber-400" />
+                  <Clock className="h-4 w-4 text-slate-400" />
                   {formatNumber(distKpis.leadTimeMedio, 1)} dias
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">Realizado médio</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Realizado médio</div>
               </div>
-              <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4">
-                <div className="text-xs text-rose-300">Fora do Prazo</div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-rose-500">
+                <div className="text-xs text-slate-400">Fora do Prazo</div>
                 <div className="text-xl font-bold text-rose-400 mt-1">
                   {distKpis.atrasosEntrega} embarques
                 </div>
-                <div className="text-[11px] text-rose-200/70 mt-1">No prazo = NAO</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">No prazo = NAO</div>
               </div>
             </div>
 
-            {renderSectorActionBlock(
-              "Plano de Ação — Distribuição",
-              "Tratativa de entregas fora do prazo, completude de carga e performance OTIF",
-              distributionActions,
-              "border-amber-500/30"
-            )}
+            {renderCleanSectorActionStrip("distribuicao", distributionActions)}
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-slate-400">UF:</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs text-slate-400 mr-1">UF:</span>
               {["TODOS", "SP", "RJ", "MG", "ES", "PR", "SC", "BA"].map((uf) => (
                 <button
                   key={uf}
                   onClick={() => setDistUfFilter(uf)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
                     distUfFilter === uf
-                      ? "bg-amber-600 text-white"
-                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      ? "bg-emerald-600 text-white"
+                      : "bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800"
                   }`}
                 >
                   {uf}
@@ -2326,7 +2125,7 @@ export function App() {
               ))}
             </div>
 
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
@@ -2346,15 +2145,15 @@ export function App() {
                       const otifOk = emb.noPrazo && emb.completo;
                       return (
                         <tr key={emb.embarqueId} className="hover:bg-slate-800/40">
-                          <td className="py-2.5 px-4 font-mono font-semibold text-amber-300">
+                          <td className="py-2.5 px-4 font-mono font-semibold text-slate-200">
                             {emb.embarqueId}
                           </td>
-                          <td className="py-2.5 px-4 font-mono text-slate-300">{emb.pedidoId}</td>
+                          <td className="py-2.5 px-4 font-mono text-slate-400">{emb.pedidoId}</td>
                           <td className="py-2.5 px-3 text-center font-semibold text-slate-200">
                             {emb.ufDestino}
                           </td>
                           <td className="py-2.5 px-4 text-slate-200">{emb.transportadora}</td>
-                          <td className="py-2.5 px-3 text-right text-slate-300">
+                          <td className="py-2.5 px-3 text-right text-slate-400">
                             {emb.prazoAcordadoDias}d
                           </td>
                           <td className="py-2.5 px-3 text-right font-semibold text-white">
@@ -2362,15 +2161,15 @@ export function App() {
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             {otifOk ? (
-                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300">
                                 OTIF OK
                               </span>
                             ) : !emb.noPrazo ? (
-                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300">
                                 Fora do Prazo
                               </span>
                             ) : (
-                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300">
                                 Parcial
                               </span>
                             )}
