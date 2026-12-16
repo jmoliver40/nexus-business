@@ -5,6 +5,7 @@ import {
   ArrowUpDown,
   BarChart3,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Download,
   Factory,
@@ -15,7 +16,6 @@ import {
   Search,
   ShieldCheck,
   ShoppingCart,
-  TrendingUp,
   Truck,
   Upload,
 } from "lucide-react";
@@ -24,6 +24,7 @@ type TabId = "executiva" | "estoque" | "suprimentos" | "pcp" | "distribuicao";
 type StockStatusFilter = "TODOS" | "CRITICO" | "SAUDAVEL" | "EXCESSO";
 type AbcFilter = "TODOS" | "A" | "B" | "C";
 type SupplyFilter = "TODOS" | "REPOR_AGORA" | "ATRASADO" | "NO_PRAZO";
+type ActionAreaFilter = "TODAS" | "ESTOQUE" | "SUPRIMENTOS" | "PCP" | "DISTRIBUICAO";
 
 interface StockInputRow {
   sku: string;
@@ -87,6 +88,17 @@ interface EnrichedStockItem extends StockInputRow {
 interface EnrichedSupplyItem extends SupplyInputRow {
   valorAberto: number;
   reporAgora: boolean;
+}
+
+interface ActionPlanItem {
+  id: string;
+  area: "ESTOQUE" | "SUPRIMENTOS" | "PCP" | "DISTRIBUICAO";
+  areaLabel: string;
+  prioridade: "ALTA" | "MEDIA" | "BAIXA";
+  titulo: string;
+  detalhe: string;
+  impacto: string;
+  targetTab: TabId;
 }
 
 const STORAGE_KEYS = {
@@ -524,6 +536,7 @@ export function App() {
   const [supplyFilter, setSupplyFilter] = useState<SupplyFilter>("TODOS");
 
   const [distUfFilter, setDistUfFilter] = useState<string>("TODOS");
+  const [actionAreaFilter, setActionAreaFilter] = useState<ActionAreaFilter>("TODAS");
 
   const stockFileInputRef = useRef<HTMLInputElement | null>(null);
   const suppliesFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -710,6 +723,279 @@ export function App() {
     };
   }, [distData]);
 
+  const stockActions: ActionPlanItem[] = useMemo(() => {
+    const list: ActionPlanItem[] = [];
+    const criticos = enrichedStock
+      .filter((i) => i.statusCobertura === "CRITICO")
+      .sort((a, b) => a.coberturaDias - b.coberturaDias);
+
+    if (criticos.length > 0) {
+      const sugestaoTotal = criticos.reduce((acc, i) => acc + i.sugestaoCompra, 0);
+      const top = criticos
+        .slice(0, 3)
+        .map((i) => `${i.sku} (${formatNumber(i.coberturaDias, 1)}d)`)
+        .join(", ");
+      list.push({
+        id: "st-critico",
+        area: "ESTOQUE",
+        areaLabel: "Estoque",
+        prioridade: "ALTA",
+        titulo: `Reposição imediata de ${criticos.length} SKU(s) críticos (< 20 dias)`,
+        detalhe: `Destaques: ${top}. Sugestão total: ${sugestaoTotal.toLocaleString("pt-BR")} un.`,
+        impacto: "Evita ruptura de atendimento",
+        targetTab: "estoque",
+      });
+    }
+
+    const criticosA = criticos.filter((i) => i.classeAbc === "A");
+    if (criticosA.length > 0) {
+      list.push({
+        id: "st-curva-a",
+        area: "ESTOQUE",
+        areaLabel: "Estoque",
+        prioridade: "ALTA",
+        titulo: `Priorizar ${criticosA.length} SKU(s) Classe A em cobertura crítica`,
+        detalhe: `Itens de maior impacto financeiro na curva: ${criticosA
+          .slice(0, 3)
+          .map((i) => i.sku)
+          .join(", ")}.`,
+        impacto: "Protege margem e giro principal",
+        targetTab: "estoque",
+      });
+    }
+
+    if (stockKpis.excessosCount > 0) {
+      list.push({
+        id: "st-excesso",
+        area: "ESTOQUE",
+        areaLabel: "Estoque",
+        prioridade: "MEDIA",
+        titulo: `Reduzir excesso em ${stockKpis.excessosCount} SKU(s) (> 60 dias)`,
+        detalhe: `Capital parado de ${formatCurrency(
+          stockKpis.valorExcesso
+        )}. Revisar lotes de compra e realocar demanda.`,
+        impacto: "Libera capital de giro",
+        targetTab: "estoque",
+      });
+    }
+
+    if (list.length === 0) {
+      list.push({
+        id: "st-ok",
+        area: "ESTOQUE",
+        areaLabel: "Estoque",
+        prioridade: "BAIXA",
+        titulo: "Cobertura de estoque sem desvios críticos",
+        detalhe: "SKUs dentro da faixa esperada sem risco imediato de ruptura.",
+        impacto: "Manter monitoramento diário",
+        targetTab: "estoque",
+      });
+    }
+
+    return list;
+  }, [enrichedStock, stockKpis]);
+
+  const supplyActions: ActionPlanItem[] = useMemo(() => {
+    const list: ActionPlanItem[] = [];
+    const atrasados = enrichedSupplies.filter((p) => p.atraso_dias > 0);
+    const reporAgora = enrichedSupplies.filter((p) => p.reporAgora);
+
+    if (atrasados.length > 0) {
+      const maiorAtraso = Math.max(...atrasados.map((p) => p.atraso_dias));
+      const valorAtraso = atrasados.reduce((acc, p) => acc + p.valorAberto, 0);
+      list.push({
+        id: "sp-atraso",
+        area: "SUPRIMENTOS",
+        areaLabel: "Suprimentos",
+        prioridade: "ALTA",
+        titulo: `Cobrar fornecedores de ${atrasados.length} PO(s) em atraso (até +${maiorAtraso}d)`,
+        detalhe: `Pedidos: ${atrasados
+          .slice(0, 3)
+          .map((p) => `${p.po_id} (+${p.atraso_dias}d)`)
+          .join(", ")}. Valor em atraso: ${formatCurrency(valorAtraso)}.`,
+        impacto: "Antecipa entradas críticas",
+        targetTab: "suprimentos",
+      });
+    }
+
+    if (reporAgora.length > 0) {
+      list.push({
+        id: "sp-repor",
+        area: "SUPRIMENTOS",
+        areaLabel: "Suprimentos",
+        prioridade: "ALTA",
+        titulo: `Acelerar ${reporAgora.length} item(ns) marcados como Repor Agora`,
+        detalhe: `Itens com cobertura < 20d ou atraso ativo: ${reporAgora
+          .slice(0, 3)
+          .map((p) => p.sku)
+          .join(", ")}.`,
+        impacto: "Previne paradas por falta de insumo",
+        targetTab: "suprimentos",
+      });
+    }
+
+    if (supplyKpis.leadTimeMedio > 12) {
+      list.push({
+        id: "sp-lt",
+        area: "SUPRIMENTOS",
+        areaLabel: "Suprimentos",
+        prioridade: "MEDIA",
+        titulo: `Revisar lead time médio de compras (${formatNumber(supplyKpis.leadTimeMedio, 1)} dias)`,
+        detalhe: "Avaliar acordos de entrega fracionada ou fornecedores alternativos nos itens de maior lead time.",
+        impacto: "Reduz tempo de reposição",
+        targetTab: "suprimentos",
+      });
+    }
+
+    if (list.length === 0) {
+      list.push({
+        id: "sp-ok",
+        area: "SUPRIMENTOS",
+        areaLabel: "Suprimentos",
+        prioridade: "BAIXA",
+        titulo: "Carteira de compras sem atrasos ou urgências ativas",
+        detalhe: "Todos os pedidos dentro do lead time planejado.",
+        impacto: "Manter acompanhamento de POs",
+        targetTab: "suprimentos",
+      });
+    }
+
+    return list;
+  }, [enrichedSupplies, supplyKpis.leadTimeMedio]);
+
+  const pcpActions: ActionPlanItem[] = useMemo(() => {
+    const list: ActionPlanItem[] = [];
+    const gargalos = pcpData.filter((op) => op.horasAlocadas > op.capacidadeHoras);
+    const atrasadas = pcpData.filter((op) => op.atrasoHoras > 0);
+    const baixaAderencia = pcpData.filter(
+      (op) => op.qtdPlanejada > 0 && op.qtdRealizada / op.qtdPlanejada < 0.92
+    );
+
+    if (gargalos.length > 0) {
+      list.push({
+        id: "pcp-gargalo",
+        area: "PCP",
+        areaLabel: "PCP",
+        prioridade: "ALTA",
+        titulo: `Reprogramar carga em ${gargalos.length} linha(s) com ocupação > 100%`,
+        detalhe: `Linhas: ${gargalos
+          .map((g) => {
+            const pct = (g.horasAlocadas / g.capacidadeHoras) * 100;
+            return `${g.linha} (${formatNumber(pct, 0)}%)`;
+          })
+          .join(", ")}.`,
+        impacto: "Elimina gargalo de capacidade",
+        targetTab: "pcp",
+      });
+    }
+
+    if (atrasadas.length > 0) {
+      const totalHoras = atrasadas.reduce((acc, o) => acc + o.atrasoHoras, 0);
+      list.push({
+        id: "pcp-atraso",
+        area: "PCP",
+        areaLabel: "PCP",
+        prioridade: "ALTA",
+        titulo: `Recuperar ${totalHoras}h de atraso em ${atrasadas.length} OP(s)`,
+        detalhe: `Ordens com atraso: ${atrasadas
+          .map((o) => `${o.opId} (+${o.atrasoHoras}h)`)
+          .join(", ")}.`,
+        impacto: "Recoloca produção no cronograma",
+        targetTab: "pcp",
+      });
+    }
+
+    if (baixaAderencia.length > 0) {
+      list.push({
+        id: "pcp-aderencia",
+        area: "PCP",
+        areaLabel: "PCP",
+        prioridade: "MEDIA",
+        titulo: `Investigar desvio de realização em ${baixaAderencia.length} OP(s)`,
+        detalhe: `Ordens abaixo de 92% de aderência: ${baixaAderencia
+          .map((o) => o.opId)
+          .join(", ")}.`,
+        impacto: `Aderência geral em ${formatNumber(pcpKpis.aderenciaPlano, 1)}%`,
+        targetTab: "pcp",
+      });
+    }
+
+    if (list.length === 0) {
+      list.push({
+        id: "pcp-ok",
+        area: "PCP",
+        areaLabel: "PCP",
+        prioridade: "BAIXA",
+        titulo: "Linhas de produção balanceadas e aderentes ao plano",
+        detalhe: "Sem sobrecarga de horas ou atrasos críticos nas OPs.",
+        impacto: "Sustentar ritmo da fábrica",
+        targetTab: "pcp",
+      });
+    }
+
+    return list;
+  }, [pcpData, pcpKpis.aderenciaPlano]);
+
+  const distributionActions: ActionPlanItem[] = useMemo(() => {
+    const list: ActionPlanItem[] = [];
+    const foraPrazo = distData.filter((d) => !d.noPrazo);
+    const incompletos = distData.filter((d) => !d.completo);
+
+    if (foraPrazo.length > 0) {
+      const valorAtraso = foraPrazo.reduce((acc, d) => acc + d.valorCarga, 0);
+      const transp = Array.from(new Set(foraPrazo.map((d) => d.transportadora))).join(", ");
+      list.push({
+        id: "dist-prazo",
+        area: "DISTRIBUICAO",
+        areaLabel: "Distribuição",
+        prioridade: "ALTA",
+        titulo: `Auditar ${foraPrazo.length} embarque(s) entregue(s) fora do prazo`,
+        detalhe: `Transportadoras: ${transp}. Valor em atraso: ${formatCurrency(valorAtraso)}.`,
+        impacto: "Eleva On-Time no OTIF",
+        targetTab: "distribuicao",
+      });
+    }
+
+    if (incompletos.length > 0) {
+      list.push({
+        id: "dist-incompleto",
+        area: "DISTRIBUICAO",
+        areaLabel: "Distribuição",
+        prioridade: "MEDIA",
+        titulo: `Tratar ${incompletos.length} entrega(s) com divergência de completude`,
+        detalhe: `Pedidos: ${incompletos
+          .map((d) => `${d.pedidoId} (${d.ufDestino})`)
+          .join(", ")}.`,
+        impacto: "Melhora In-Full no OTIF",
+        targetTab: "distribuicao",
+      });
+    }
+
+    if (list.length === 0) {
+      list.push({
+        id: "dist-ok",
+        area: "DISTRIBUICAO",
+        areaLabel: "Distribuição",
+        prioridade: "BAIXA",
+        titulo: "Expedição e entregas operando dentro do SLA e completude",
+        detalhe: `OTIF atual em ${formatNumber(distKpis.otifPct, 1)}%.`,
+        impacto: "Manter nível de serviço logístico",
+        targetTab: "distribuicao",
+      });
+    }
+
+    return list;
+  }, [distData, distKpis.otifPct]);
+
+  const executiveActionPlan: ActionPlanItem[] = useMemo(() => {
+    return [...stockActions, ...supplyActions, ...pcpActions, ...distributionActions];
+  }, [stockActions, supplyActions, pcpActions, distributionActions]);
+
+  const filteredActionPlan = useMemo(() => {
+    if (actionAreaFilter === "TODAS") return executiveActionPlan;
+    return executiveActionPlan.filter((a) => a.area === actionAreaFilter);
+  }, [executiveActionPlan, actionAreaFilter]);
+
   const filteredStock = useMemo(() => {
     return enrichedStock
       .filter((item) => {
@@ -853,6 +1139,14 @@ export function App() {
     });
   };
 
+  const handleExportActionPlanCsv = (areaName: string, items: ActionPlanItem[]) => {
+    downloadCsv(
+      `nexus_plano_acao_${areaName.toLowerCase()}.csv`,
+      ["Area", "Prioridade", "Acao", "Detalhe", "Impacto Esperado"],
+      items.map((a) => [a.areaLabel, a.prioridade, a.titulo, a.detalhe, a.impacto])
+    );
+  };
+
   const handleExportStockCsv = () => {
     downloadCsv(
       "nexus_estoque_auditoria.csv",
@@ -982,6 +1276,70 @@ export function App() {
       ])
     );
   };
+
+  const renderSectorActionBlock = (
+    title: string,
+    subtitle: string,
+    actions: ActionPlanItem[],
+    accentBorder: string
+  ) => (
+    <div className={`rounded-2xl border ${accentBorder} bg-slate-900/90 p-5 space-y-3.5`}>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2.5">
+          <div className="h-9 w-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-emerald-400">
+            <ClipboardList className="h-4 w-4" />
+          </div>
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-white">
+              {title} ({actions.length})
+            </h3>
+            <p className="text-xs text-slate-400">{subtitle}</p>
+          </div>
+        </div>
+        <button
+          onClick={() => handleExportActionPlanCsv(title, actions)}
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Exportar Plano (.csv)
+        </button>
+      </div>
+
+      <div className="space-y-2.5">
+        {actions.map((act, idx) => (
+          <div
+            key={act.id}
+            className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3"
+          >
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono text-slate-500">#{idx + 1}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                    act.prioridade === "ALTA"
+                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                      : act.prioridade === "MEDIA"
+                      ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                      : "bg-sky-500/15 text-sky-300 border-sky-500/30"
+                  }`}
+                >
+                  Prioridade{" "}
+                  {act.prioridade === "ALTA"
+                    ? "Alta"
+                    : act.prioridade === "MEDIA"
+                    ? "Média"
+                    : "Baixa"}
+                </span>
+                <span className="text-xs text-emerald-300 font-medium">• {act.impacto}</span>
+              </div>
+              <div className="text-sm font-semibold text-white">{act.titulo}</div>
+              <div className="text-xs text-slate-400">{act.detalhe}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
@@ -1117,7 +1475,7 @@ export function App() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h2 className="text-lg font-semibold text-white">
-                  Painel Executivo Integrado — Ponta a Ponta
+                  Painel Executivo Integrado — Todos os Setores
                 </h2>
                 <p className="text-xs text-slate-400">
                   {stockSourceLabel} • {suppliesSourceLabel} • {pcpSourceLabel} • {distSourceLabel}
@@ -1227,86 +1585,184 @@ export function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 text-rose-400" />
-                    Riscos Imediatos de Ruptura (Cobertura &lt; 20 dias)
-                  </h3>
-                  <button
-                    onClick={() => {
-                      setStockStatusFilter("CRITICO");
-                      setActiveTab("estoque");
-                    }}
-                    className="text-xs text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    Ver todos →
-                  </button>
+            <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/90 p-5 space-y-4 shadow-lg">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <ClipboardList className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-white">
+                      Plano de Ação Executivo ({filteredActionPlan.length})
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Consolidação de prioridades de Estoque, Suprimentos, PCP e Distribuição
+                    </p>
+                  </div>
                 </div>
-                <div className="space-y-2.5">
-                  {enrichedStock
-                    .filter((i) => i.statusCobertura === "CRITICO")
-                    .sort((a, b) => a.coberturaDias - b.coberturaDias)
-                    .slice(0, 5)
-                    .map((item) => (
-                      <div
-                        key={item.sku}
-                        className="flex items-center justify-between rounded-xl bg-slate-950/70 border border-slate-800/80 px-3.5 py-2.5 text-xs"
-                      >
-                        <div>
-                          <div className="font-semibold text-slate-100">
-                            {item.sku} — {item.descricao}
-                          </div>
-                          <div className="text-slate-400 mt-0.5">
-                            Classe {item.classeAbc} • Saldo: {item.saldo} un • Sugestão:{" "}
-                            <span className="text-emerald-300 font-medium">{item.sugestaoCompra} un</span>
-                          </div>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                          {formatNumber(item.coberturaDias, 1)}d
-                        </span>
-                      </div>
-                    ))}
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "TODAS", label: "Todas" },
+                      { id: "ESTOQUE", label: "Estoque" },
+                      { id: "SUPRIMENTOS", label: "Suprimentos" },
+                      { id: "PCP", label: "PCP" },
+                      { id: "DISTRIBUICAO", label: "Distribuição" },
+                    ] as { id: ActionAreaFilter; label: string }[]
+                  ).map((btn) => (
+                    <button
+                      key={btn.id}
+                      onClick={() => setActionAreaFilter(btn.id)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition ${
+                        actionAreaFilter === btn.id
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-amber-400" />
-                    Capital Imobilizado em Excesso (&gt; 60 dias)
-                  </h3>
-                  <span className="text-xs font-semibold text-amber-300">
-                    {formatCurrency(stockKpis.valorExcesso)}
-                  </span>
-                </div>
-                <div className="space-y-2.5">
-                  {enrichedStock
-                    .filter((i) => i.statusCobertura === "EXCESSO")
-                    .sort((a, b) => b.valorEstoque - a.valorEstoque)
-                    .slice(0, 5)
-                    .map((item) => (
-                      <div
-                        key={item.sku}
-                        className="flex items-center justify-between rounded-xl bg-slate-950/70 border border-slate-800/80 px-3.5 py-2.5 text-xs"
-                      >
-                        <div>
-                          <div className="font-semibold text-slate-100">
-                            {item.sku} — {item.descricao}
-                          </div>
-                          <div className="text-slate-400 mt-0.5">
-                            Valor imobilizado:{" "}
-                            <span className="text-slate-200 font-medium">
-                              {formatCurrency(item.valorEstoque)}
-                            </span>
-                          </div>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                          {formatNumber(item.coberturaDias, 1)}d
+              <div className="space-y-3">
+                {filteredActionPlan.map((act, idx) => (
+                  <div
+                    key={act.id}
+                    className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 hover:border-slate-700 transition"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-mono text-slate-500">#{idx + 1}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            act.prioridade === "ALTA"
+                              ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                              : act.prioridade === "MEDIA"
+                              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                              : "bg-sky-500/15 text-sky-300 border-sky-500/30"
+                          }`}
+                        >
+                          Prioridade{" "}
+                          {act.prioridade === "ALTA"
+                            ? "Alta"
+                            : act.prioridade === "MEDIA"
+                            ? "Média"
+                            : "Baixa"}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-200">
+                          {act.areaLabel}
+                        </span>
+                        <span className="text-xs text-emerald-300 font-medium">
+                          • {act.impacto}
                         </span>
                       </div>
-                    ))}
+                      <div className="text-sm font-semibold text-white">{act.titulo}</div>
+                      <div className="text-xs text-slate-400">{act.detalhe}</div>
+                    </div>
+
+                    <button
+                      onClick={() => setActiveTab(act.targetTab)}
+                      className="self-start lg:self-center px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 whitespace-nowrap cursor-pointer"
+                    >
+                      Abrir {act.areaLabel} →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-emerald-400 flex items-center gap-2">
+                    <Package className="h-4 w-4" />
+                    Estoque — Ruptura & Excesso
+                  </h3>
+                  <button
+                    onClick={() => setActiveTab("estoque")}
+                    className="text-xs text-emerald-300 hover:underline cursor-pointer"
+                  >
+                    Detalhar →
+                  </button>
+                </div>
+                <p className="text-xs text-slate-400">
+                  {stockKpis.criticosCount} SKUs críticos (&lt;20d), {stockKpis.saudaveisCount} saudáveis (20-60d) e{" "}
+                  {stockKpis.excessosCount} em excesso ({formatCurrency(stockKpis.valorExcesso)}).
+                </p>
+                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                  <span className="font-semibold text-emerald-300">Foco: </span>
+                  {stockActions[0]?.titulo}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-sky-400 flex items-center gap-2">
+                    <ShoppingCart className="h-4 w-4" />
+                    Suprimentos — Pedidos & Atrasos
+                  </h3>
+                  <button
+                    onClick={() => setActiveTab("suprimentos")}
+                    className="text-xs text-sky-300 hover:underline cursor-pointer"
+                  >
+                    Detalhar →
+                  </button>
+                </div>
+                <p className="text-xs text-slate-400">
+                  {supplyKpis.atrasadosCount} PO(s) em atraso e {supplyKpis.reporAgoraCount} item(ns) sinalizados
+                  para reposição imediata em {formatCurrency(supplyKpis.valorTotalAberto)}.
+                </p>
+                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                  <span className="font-semibold text-sky-300">Foco: </span>
+                  {supplyActions[0]?.titulo}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-violet-400 flex items-center gap-2">
+                    <Factory className="h-4 w-4" />
+                    PCP — Plano & Gargalos de Linha
+                  </h3>
+                  <button
+                    onClick={() => setActiveTab("pcp")}
+                    className="text-xs text-violet-300 hover:underline cursor-pointer"
+                  >
+                    Detalhar →
+                  </button>
+                </div>
+                <p className="text-xs text-slate-400">
+                  Aderência de {formatNumber(pcpKpis.aderenciaPlano, 1)}%, ocupação média de{" "}
+                  {formatNumber(pcpKpis.ocupacaoMedia, 1)}% e {pcpKpis.gargalosCount} linha(s) acima de 100%.
+                </p>
+                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                  <span className="font-semibold text-violet-300">Foco: </span>
+                  {pcpActions[0]?.titulo}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-amber-400 flex items-center gap-2">
+                    <Truck className="h-4 w-4" />
+                    Distribuição — OTIF & Prazo de Entrega
+                  </h3>
+                  <button
+                    onClick={() => setActiveTab("distribuicao")}
+                    className="text-xs text-amber-300 hover:underline cursor-pointer"
+                  >
+                    Detalhar →
+                  </button>
+                </div>
+                <p className="text-xs text-slate-400">
+                  OTIF em {formatNumber(distKpis.otifPct, 1)}%, {distKpis.atrasosEntrega} embarque(s) fora do
+                  prazo e lead time médio de {formatNumber(distKpis.leadTimeMedio, 1)} dias.
+                </p>
+                <div className="text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                  <span className="font-semibold text-amber-300">Foco: </span>
+                  {distributionActions[0]?.titulo}
                 </div>
               </div>
             </div>
@@ -1364,6 +1820,13 @@ export function App() {
                 </div>
               </div>
             </div>
+
+            {renderSectorActionBlock(
+              "Plano de Ação — Estoque",
+              "Ações de reposição emergencial, prioridade Curva A e redução de excesso",
+              stockActions,
+              "border-emerald-500/30"
+            )}
 
             <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 flex flex-col lg:flex-row gap-3 justify-between">
               <div className="relative flex-1">
@@ -1554,6 +2017,13 @@ export function App() {
               </div>
             </div>
 
+            {renderSectorActionBlock(
+              "Plano de Ação — Suprimentos",
+              "Cobrança de fornecedores em atraso, aceleração de reposição e lead time",
+              supplyActions,
+              "border-sky-500/30"
+            )}
+
             <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 flex flex-col md:flex-row gap-3 justify-between">
               <div className="relative flex-1">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1708,6 +2178,13 @@ export function App() {
               </div>
             </div>
 
+            {renderSectorActionBlock(
+              "Plano de Ação — PCP",
+              "Rebalanceamento de capacidade, recuperação de horas atrasadas e aderência ao plano",
+              pcpActions,
+              "border-violet-500/30"
+            )}
+
             <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
@@ -1824,6 +2301,13 @@ export function App() {
                 <div className="text-[11px] text-rose-200/70 mt-1">No prazo = NAO</div>
               </div>
             </div>
+
+            {renderSectorActionBlock(
+              "Plano de Ação — Distribuição",
+              "Tratativa de entregas fora do prazo, completude de carga e performance OTIF",
+              distributionActions,
+              "border-amber-500/30"
+            )}
 
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs text-slate-400">UF:</span>
