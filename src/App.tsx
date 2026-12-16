@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -18,17 +19,35 @@ import {
   Truck,
   Upload,
 } from "lucide-react";
-import {
-  parseStockFile,
-  parseSuppliesFile,
-  StockInputRow,
-  SupplyInputRow,
-} from "./lib/import-utils";
 
 type TabId = "executiva" | "estoque" | "suprimentos" | "pcp" | "distribuicao";
 type StockStatusFilter = "TODOS" | "CRITICO" | "SAUDAVEL" | "EXCESSO";
 type AbcFilter = "TODOS" | "A" | "B" | "C";
 type SupplyFilter = "TODOS" | "REPOR_AGORA" | "ATRASADO" | "NO_PRAZO";
+
+interface StockInputRow {
+  sku: string;
+  descricao: string;
+  saldo: number;
+  demanda_media_dia: number;
+  custo_unit: number;
+}
+
+interface SupplyInputRow {
+  po_id: string;
+  sku: string;
+  descricao: string;
+  qtd_aberta: number;
+  custo_unit: number;
+  lead_time_dias: number;
+  atraso_dias: number;
+  classe_abc: "A" | "B" | "C";
+}
+
+interface ParseResult<T> {
+  rows: T[];
+  warnings: string[];
+}
 
 interface EnrichedStockItem extends StockInputRow {
   coberturaDias: number;
@@ -159,6 +178,167 @@ function formatNumber(value: number, decimals = 1): string {
   });
 }
 
+function parsePtBrNumber(raw: unknown): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  if (raw === null || raw === undefined) return 0;
+  const cleaned = String(raw)
+    .replace(/R\$/gi, "")
+    .replace(/\s+/g, "")
+    .trim();
+  if (!cleaned) return 0;
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    const num = Number(cleaned.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(num) ? num : 0;
+  }
+  if (cleaned.includes(",")) {
+    const num = Number(cleaned.replace(",", "."));
+    return Number.isFinite(num) ? num : 0;
+  }
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function normalizeHeaderKey(key: string): string {
+  return key
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+}
+
+async function readSpreadsheetObjects(file: File): Promise<Record<string, unknown>[]> {
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: "array" });
+  const firstSheetName = workbook.SheetNames[0];
+  if (!firstSheetName) return [];
+  const sheet = workbook.Sheets[firstSheetName];
+  const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
+  if (!rawMatrix.length) return [];
+
+  let headerRowIndex = 0;
+  for (let i = 0; i < Math.min(rawMatrix.length, 15); i++) {
+    const row = rawMatrix[i];
+    if (!Array.isArray(row)) continue;
+    const normalizedCells = row.map((c) => normalizeHeaderKey(String(c ?? "")));
+    if (
+      normalizedCells.includes("sku") ||
+      normalizedCells.includes("codigo") ||
+      normalizedCells.includes("po_id") ||
+      normalizedCells.includes("po") ||
+      normalizedCells.includes("pedido")
+    ) {
+      headerRowIndex = i;
+      break;
+    }
+  }
+
+  const headers = (rawMatrix[headerRowIndex] || []).map((c, idx) => {
+    const norm = normalizeHeaderKey(String(c ?? ""));
+    return norm || `col_${idx}`;
+  });
+
+  const objects: Record<string, unknown>[] = [];
+  for (let r = headerRowIndex + 1; r < rawMatrix.length; r++) {
+    const row = rawMatrix[r];
+    if (!Array.isArray(row)) continue;
+    const hasAnyValue = row.some((cell) => String(cell ?? "").trim() !== "");
+    if (!hasAnyValue) continue;
+    const obj: Record<string, unknown> = {};
+    headers.forEach((h, idx) => {
+      obj[h] = row[idx] ?? "";
+    });
+    objects.push(obj);
+  }
+  return objects;
+}
+
+async function parseStockSpreadsheet(file: File): Promise<ParseResult<StockInputRow>> {
+  const rowsObj = await readSpreadsheetObjects(file);
+  const rows: StockInputRow[] = [];
+  const warnings: string[] = [];
+
+  rowsObj.forEach((raw, idx) => {
+    const sku = String(raw.sku ?? raw.codigo ?? raw.item ?? "").trim();
+    const descricao = String(raw.descricao ?? raw.produto ?? raw.item_desc ?? sku).trim();
+    if (!sku) {
+      warnings.push(`Linha ${idx + 2}: SKU ausente, linha ignorada.`);
+      return;
+    }
+    const saldo = parsePtBrNumber(raw.saldo ?? raw.estoque ?? raw.qtd_estoque ?? raw.quantidade);
+    const demanda = parsePtBrNumber(
+      raw.demanda_media_dia ?? raw.demanda_dia ?? raw.demanda ?? raw.consumo_dia
+    );
+    const custo = parsePtBrNumber(
+      raw.custo_unit ?? raw.custo_unitario ?? raw.valor_unit ?? raw.custo
+    );
+
+    if (saldo < 0 || demanda < 0 || custo < 0) {
+      warnings.push(`SKU ${sku}: valores negativos ajustados para zero.`);
+    }
+
+    rows.push({
+      sku,
+      descricao: descricao || sku,
+      saldo: Math.max(0, saldo),
+      demanda_media_dia: Math.max(0, demanda),
+      custo_unit: Math.max(0, custo),
+    });
+  });
+
+  return { rows, warnings };
+}
+
+async function parseSuppliesSpreadsheet(file: File): Promise<ParseResult<SupplyInputRow>> {
+  const rowsObj = await readSpreadsheetObjects(file);
+  const rows: SupplyInputRow[] = [];
+  const warnings: string[] = [];
+
+  rowsObj.forEach((raw, idx) => {
+    const poId = String(raw.po_id ?? raw.po ?? raw.pedido ?? raw.ordem ?? `PO-${idx + 1}`).trim();
+    const sku = String(raw.sku ?? raw.codigo ?? "").trim();
+    const descricao = String(raw.descricao ?? raw.produto ?? sku).trim();
+    if (!sku) {
+      warnings.push(`Pedido ${poId}: SKU ausente, linha ignorada.`);
+      return;
+    }
+    const qtdAberta = Math.max(
+      0,
+      parsePtBrNumber(raw.qtd_aberta ?? raw.quantidade ?? raw.qtd ?? raw.saldo_po)
+    );
+    const custoUnit = Math.max(
+      0,
+      parsePtBrNumber(raw.custo_unit ?? raw.custo_unitario ?? raw.preco_unit ?? raw.custo)
+    );
+    const leadTime = Math.max(
+      0,
+      Math.round(parsePtBrNumber(raw.lead_time_dias ?? raw.lead_time ?? raw.lt ?? 10))
+    );
+    const atraso = Math.max(
+      0,
+      Math.round(parsePtBrNumber(raw.atraso_dias ?? raw.atraso ?? 0))
+    );
+    const rawAbc = String(raw.classe_abc ?? raw.abc ?? raw.curva_abc ?? "B")
+      .trim()
+      .toUpperCase();
+    const classeAbc: "A" | "B" | "C" =
+      rawAbc === "A" || rawAbc === "B" || rawAbc === "C" ? rawAbc : "B";
+
+    rows.push({
+      po_id: poId,
+      sku,
+      descricao: descricao || sku,
+      qtd_aberta: qtdAberta,
+      custo_unit: custoUnit,
+      lead_time_dias: leadTime,
+      atraso_dias: atraso,
+      classe_abc: classeAbc,
+    });
+  });
+
+  return { rows, warnings };
+}
+
 function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
   const escapeCell = (cell: string | number) => {
     const str = String(cell ?? "");
@@ -221,17 +401,14 @@ export function App() {
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [importSuccess, setImportSuccess] = useState<string>("");
 
-  // Filtros Estoque
   const [stockSearch, setStockSearch] = useState("");
   const [stockStatusFilter, setStockStatusFilter] = useState<StockStatusFilter>("TODOS");
   const [stockAbcFilter, setStockAbcFilter] = useState<AbcFilter>("TODOS");
   const [stockSortBy, setStockSortBy] = useState<"valor" | "cobertura">("valor");
 
-  // Filtros Suprimentos
   const [supplySearch, setSupplySearch] = useState("");
   const [supplyFilter, setSupplyFilter] = useState<SupplyFilter>("TODOS");
 
-  // Filtros Distribuição
   const [distUfFilter, setDistUfFilter] = useState<string>("TODOS");
 
   const stockFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -255,7 +432,6 @@ export function App() {
     }
   }, [suppliesData, suppliesSourceLabel]);
 
-  // Enriquecimento de Estoque (Cobertura + Curva ABC + Ponto de Pedido)
   const enrichedStock: EnrichedStockItem[] = useMemo(() => {
     const base = stockData.map((item) => {
       const valorEstoque = item.saldo * item.custo_unit;
@@ -305,7 +481,6 @@ export function App() {
     return map;
   }, [enrichedStock]);
 
-  // Enriquecimento de Suprimentos
   const enrichedSupplies: EnrichedSupplyItem[] = useMemo(() => {
     return suppliesData.map((po) => {
       const valorAberto = po.qtd_aberta * po.custo_unit;
@@ -324,7 +499,6 @@ export function App() {
     });
   }, [suppliesData, stockMapBySku]);
 
-  // KPIs Consolidados
   const stockKpis = useMemo(() => {
     const valorTotal = enrichedStock.reduce((acc, i) => acc + i.valorEstoque, 0);
     const criticos = enrichedStock.filter((i) => i.statusCobertura === "CRITICO");
@@ -406,7 +580,6 @@ export function App() {
     };
   }, []);
 
-  // Listas filtradas
   const filteredStock = useMemo(() => {
     return enrichedStock
       .filter((item) => {
@@ -442,14 +615,13 @@ export function App() {
     return INITIAL_DISTRIBUTION_DATA.filter((d) => d.ufDestino === distUfFilter);
   }, [distUfFilter]);
 
-  // Handlers de Importação e Reset
   const handleStockUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setImportWarnings([]);
     setImportSuccess("");
     try {
-      const result = await parseStockFile(file);
+      const result = await parseStockSpreadsheet(file);
       if (result.rows.length > 0) {
         setStockData(result.rows);
         setStockSourceLabel(`Arquivo importado: ${file.name} (${result.rows.length} SKUs)`);
@@ -477,7 +649,7 @@ export function App() {
     setImportWarnings([]);
     setImportSuccess("");
     try {
-      const result = await parseSuppliesFile(file);
+      const result = await parseSuppliesSpreadsheet(file);
       if (result.rows.length > 0) {
         setSuppliesData(result.rows);
         setSuppliesSourceLabel(`Arquivo importado: ${file.name} (${result.rows.length} POs)`);
@@ -580,7 +752,6 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
-      {/* Inputs ocultos para upload */}
       <input
         ref={stockFileInputRef}
         type="file"
@@ -596,7 +767,6 @@ export function App() {
         onChange={handleSuppliesUpload}
       />
 
-      {/* Cabeçalho Executivo */}
       <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -618,7 +788,6 @@ export function App() {
             </div>
           </div>
 
-          {/* Ações Rápidas Globais */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => stockFileInputRef.current?.click()}
@@ -645,7 +814,6 @@ export function App() {
           </div>
         </div>
 
-        {/* Navegação de Setores (5 Abas Executivas) */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto gap-1 border-t border-slate-800/80">
           {[
             { id: "executiva", label: "Visão Executiva", icon: BarChart3 },
@@ -675,7 +843,6 @@ export function App() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Feedback de Importação / Persistência */}
         {importSuccess && (
           <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 flex items-center justify-between gap-3 text-sm text-emerald-200">
             <div className="flex items-center gap-2">
@@ -713,7 +880,6 @@ export function App() {
           </div>
         )}
 
-        {/* ==================== ABA 1: VISÃO EXECUTIVA ==================== */}
         {activeTab === "executiva" && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -731,9 +897,7 @@ export function App() {
               </div>
             </div>
 
-            {/* Cards Executivos dos 4 Pilares */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              {/* Pilar Estoque */}
               <div
                 onClick={() => setActiveTab("estoque")}
                 className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-emerald-500/50 transition cursor-pointer space-y-3"
@@ -763,7 +927,6 @@ export function App() {
                 </div>
               </div>
 
-              {/* Pilar Suprimentos */}
               <div
                 onClick={() => setActiveTab("suprimentos")}
                 className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-sky-500/50 transition cursor-pointer space-y-3"
@@ -793,7 +956,6 @@ export function App() {
                 </div>
               </div>
 
-              {/* Pilar PCP */}
               <div
                 onClick={() => setActiveTab("pcp")}
                 className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-violet-500/50 transition cursor-pointer space-y-3"
@@ -820,7 +982,6 @@ export function App() {
                 </div>
               </div>
 
-              {/* Pilar Distribuição */}
               <div
                 onClick={() => setActiveTab("distribuicao")}
                 className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 hover:border-amber-500/50 transition cursor-pointer space-y-3"
@@ -850,7 +1011,6 @@ export function App() {
               </div>
             </div>
 
-            {/* Matriz de Alertas Executivos Prioritários */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
                 <div className="flex items-center justify-between">
@@ -939,7 +1099,6 @@ export function App() {
           </div>
         )}
 
-        {/* ==================== ABA 2: COBERTURA DE ESTOQUE ==================== */}
         {activeTab === "estoque" && (
           <div className="space-y-5">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -967,7 +1126,6 @@ export function App() {
               </div>
             </div>
 
-            {/* KPIs de Estoque */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <div className="text-xs text-slate-400">Valor Total em Estoque</div>
@@ -1001,7 +1159,6 @@ export function App() {
               </div>
             </div>
 
-            {/* Barra de Filtros */}
             <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 flex flex-col lg:flex-row gap-3 justify-between">
               <div className="relative flex-1">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1062,7 +1219,6 @@ export function App() {
               </div>
             </div>
 
-            {/* Tabela de Estoque */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
@@ -1146,7 +1302,6 @@ export function App() {
           </div>
         )}
 
-        {/* ==================== ABA 3: SUPRIMENTOS ==================== */}
         {activeTab === "suprimentos" && (
           <div className="space-y-5">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -1307,7 +1462,6 @@ export function App() {
           </div>
         )}
 
-        {/* ==================== ABA 4: PCP ==================== */}
         {activeTab === "pcp" && (
           <div className="space-y-5">
             <div>
@@ -1412,7 +1566,6 @@ export function App() {
           </div>
         )}
 
-        {/* ==================== ABA 5: DISTRIBUIÇÃO ==================== */}
         {activeTab === "distribuicao" && (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
