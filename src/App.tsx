@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import {
-  AlertTriangle,
   ArrowRight,
   ArrowUpDown,
   BarChart3,
@@ -748,7 +747,7 @@ export function App() {
       list.push({
         id: "st-critico",
         area: "ESTOQUE",
-        areaLabel: "Estoque",
+        areaLabel: "Cobertura e Inteligência de Estoque",
         prioridade: "ALTA",
         titulo: `Repor ${criticos.length} SKU(s) em risco crítico (< 20d)`,
         detalhe: `${top} • Compra sugerida: ${sugestaoTotal.toLocaleString("pt-BR")} un.`,
@@ -761,7 +760,7 @@ export function App() {
       list.push({
         id: "st-excesso",
         area: "ESTOQUE",
-        areaLabel: "Estoque",
+        areaLabel: "Cobertura e Inteligência de Estoque",
         prioridade: "MEDIA",
         titulo: `Reduzir excesso em ${stockKpis.excessosCount} SKU(s) (> 60d)`,
         detalhe: `Capital imobilizado: ${formatCurrency(stockKpis.valorExcesso)}`,
@@ -774,7 +773,7 @@ export function App() {
       list.push({
         id: "st-ok",
         area: "ESTOQUE",
-        areaLabel: "Estoque",
+        areaLabel: "Cobertura e Inteligência de Estoque",
         prioridade: "BAIXA",
         titulo: "Cobertura de estoque dentro da meta (20d a 60d)",
         detalhe: "Sem risco imediato de ruptura ou excesso relevante",
@@ -797,7 +796,7 @@ export function App() {
       list.push({
         id: "sp-atraso",
         area: "SUPRIMENTOS",
-        areaLabel: "Suprimentos",
+        areaLabel: "Suprimentos e Procurement",
         prioridade: "ALTA",
         titulo: `Cobrar ${atrasados.length} PO(s) em atraso (até +${maiorAtraso}d)`,
         detalhe: `${atrasados
@@ -813,7 +812,7 @@ export function App() {
       list.push({
         id: "sp-repor",
         area: "SUPRIMENTOS",
-        areaLabel: "Suprimentos",
+        areaLabel: "Suprimentos e Procurement",
         prioridade: "ALTA",
         titulo: `Priorizar ${reporAgora.length} item(ns) sinalizados para Repor Agora`,
         detalhe: `SKUs: ${reporAgora
@@ -829,7 +828,7 @@ export function App() {
       list.push({
         id: "sp-ok",
         area: "SUPRIMENTOS",
-        areaLabel: "Suprimentos",
+        areaLabel: "Suprimentos e Procurement",
         prioridade: "BAIXA",
         titulo: "Carteira de compras em dia",
         detalhe: "Nenhum pedido com atraso ativo",
@@ -850,7 +849,7 @@ export function App() {
       list.push({
         id: "pcp-gargalo",
         area: "PCP",
-        areaLabel: "PCP",
+        areaLabel: "Planejamento e Controle da Produção",
         prioridade: "ALTA",
         titulo: `Rebalancear ${gargalos.length} linha(s) acima de 100% de capacidade`,
         detalhe: gargalos
@@ -866,7 +865,7 @@ export function App() {
       list.push({
         id: "pcp-atraso",
         area: "PCP",
-        areaLabel: "PCP",
+        areaLabel: "Planejamento e Controle da Produção",
         prioridade: "MEDIA",
         titulo: `Recuperar ${totalHoras}h de atraso em ${atrasadas.length} OP(s)`,
         detalhe: `Ordens: ${atrasadas.map((o) => `${o.opId} (+${o.atrasoHoras}h)`).join(", ")}`,
@@ -879,7 +878,7 @@ export function App() {
       list.push({
         id: "pcp-ok",
         area: "PCP",
-        areaLabel: "PCP",
+        areaLabel: "Planejamento e Controle da Produção",
         prioridade: "BAIXA",
         titulo: "Linhas balanceadas e dentro da capacidade",
         detalhe: `Aderência ao plano em ${formatNumber(pcpKpis.aderenciaPlano, 1)}%`,
@@ -901,7 +900,7 @@ export function App() {
       list.push({
         id: "dist-prazo",
         area: "DISTRIBUICAO",
-        areaLabel: "Distribuição",
+        areaLabel: "Distribuição e Performance Logística",
         prioridade: "ALTA",
         titulo: `Auditar ${foraPrazo.length} entrega(s) fora do prazo (${formatCurrency(valorAtraso)})`,
         detalhe: `Transportadoras: ${Array.from(new Set(foraPrazo.map((d) => d.transportadora))).join(", ")}`,
@@ -914,7 +913,7 @@ export function App() {
       list.push({
         id: "dist-incompleto",
         area: "DISTRIBUICAO",
-        areaLabel: "Distribuição",
+        areaLabel: "Distribuição e Performance Logística",
         prioridade: "MEDIA",
         titulo: `Resolver ${incompletos.length} embarque(s) com entrega parcial`,
         detalhe: `Pedidos: ${incompletos.map((d) => `${d.pedidoId} (${d.ufDestino})`).join(", ")}`,
@@ -927,7 +926,7 @@ export function App() {
       list.push({
         id: "dist-ok",
         area: "DISTRIBUICAO",
-        areaLabel: "Distribuição",
+        areaLabel: "Distribuição e Performance Logística",
         prioridade: "BAIXA",
         titulo: "Entregas dentro do SLA e completude",
         detalhe: `OTIF em ${formatNumber(distKpis.otifPct, 1)}%`,
@@ -1332,10 +1331,10 @@ export function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto gap-1 border-t border-slate-800/60">
           {[
             { id: "executiva", label: "Visão Executiva", icon: BarChart3 },
-            { id: "estoque", label: "Cobertura de Estoque", icon: Package },
-            { id: "suprimentos", label: "Suprimentos", icon: ShoppingCart },
-            { id: "pcp", label: "PCP", icon: Factory },
-            { id: "distribuicao", label: "Distribuição", icon: Truck },
+            { id: "estoque", label: "Cobertura e Inteligência de Estoque", icon: Package },
+            { id: "suprimentos", label: "Suprimentos e Procurement", icon: ShoppingCart },
+            { id: "pcp", label: "Planejamento e Controle da Produção", icon: Factory },
+            { id: "distribuicao", label: "Distribuição e Performance Logística", icon: Truck },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -1396,7 +1395,7 @@ export function App() {
                 } hover:bg-slate-900 transition cursor-pointer space-y-2`}
               >
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span className="font-semibold uppercase tracking-wider">Estoque</span>
+                  <span className="font-semibold uppercase tracking-wider">Cobertura e Estoque</span>
                   <Package className="h-4 w-4 text-slate-400" />
                 </div>
                 <div className="text-2xl font-bold text-white">
@@ -1509,8 +1508,8 @@ export function App() {
                   {(
                     [
                       { id: "TODAS", label: "Todos" },
-                      { id: "ESTOQUE", label: "Estoque" },
-                      { id: "SUPRIMENTOS", label: "Suprimentos" },
+                      { id: "ESTOQUE", label: "Cobertura e Estoque" },
+                      { id: "SUPRIMENTOS", label: "Suprimentos e Procurement" },
                       { id: "PCP", label: "PCP" },
                       { id: "DISTRIBUICAO", label: "Distribuição" },
                     ] as { id: ActionAreaFilter; label: string }[]
@@ -1600,7 +1599,7 @@ export function App() {
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">Cobertura de Estoque</h2>
+                <h2 className="text-lg font-semibold text-white">Cobertura e Inteligência de Estoque</h2>
                 <p className="text-xs text-slate-400">{stockSourceLabel}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -1779,7 +1778,7 @@ export function App() {
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">Suprimentos & Compras</h2>
+                <h2 className="text-lg font-semibold text-white">Suprimentos e Procurement</h2>
                 <p className="text-xs text-slate-400">{suppliesSourceLabel}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -1935,7 +1934,7 @@ export function App() {
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">PCP — Plano & Capacidade</h2>
+                <h2 className="text-lg font-semibold text-white">Planejamento e Controle da Produção</h2>
                 <p className="text-xs text-slate-400">{pcpSourceLabel}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -2051,7 +2050,7 @@ export function App() {
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-white">Distribuição & OTIF</h2>
+                <h2 className="text-lg font-semibold text-white">Distribuição e Performance Logística</h2>
                 <p className="text-xs text-slate-400">{distSourceLabel}</p>
               </div>
               <div className="flex items-center gap-2">
