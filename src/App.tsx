@@ -29,7 +29,6 @@ interface StockInputRow {
   saldo: number;
   demanda_media_dia: number;
   custo_unit: number;
-  valor_total?: number;
 }
 
 interface SupplyInputRow {
@@ -98,17 +97,6 @@ interface ActionPlanItem {
   impacto: string;
   targetTab: TabId;
 }
-
-const SHEET_CSV_URLS = {
-  stock:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSlHfl_GWyz6wLmycuBg-esLjViJx2TzdmwcFy7MzukkPxhWYgE_n7abjwnje2t_MYvkmKBRfOIqfJq/pub?gid=705895531&single=true&output=csv",
-  dist:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSlHfl_GWyz6wLmycuBg-esLjViJx2TzdmwcFy7MzukkPxhWYgE_n7abjwnje2t_MYvkmKBRfOIqfJq/pub?gid=1221242269&single=true&output=csv",
-  pcp:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSlHfl_GWyz6wLmycuBg-esLjViJx2TzdmwcFy7MzukkPxhWYgE_n7abjwnje2t_MYvkmKBRfOIqfJq/pub?gid=951752998&single=true&output=csv",
-  supplies:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSlHfl_GWyz6wLmycuBg-esLjViJx2TzdmwcFy7MzukkPxhWYgE_n7abjwnje2t_MYvkmKBRfOIqfJq/pub?gid=493587702&single=true&output=csv",
-};
 
 const STORAGE_KEYS = {
   stock: "nexus_business_stock_v1",
@@ -204,28 +192,16 @@ function formatNumber(value: number, decimals = 1): string {
 function parsePtBrNumber(raw: unknown): number {
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
   if (raw === null || raw === undefined) return 0;
-  let cleaned = String(raw).replace(/R\$/gi, "").replace(/\s+/g, "").trim();
-  if (!cleaned || cleaned === "-") return 0;
-
-  if (cleaned.startsWith("+")) cleaned = cleaned.slice(1);
-
+  const cleaned = String(raw).replace(/R\$/gi, "").replace(/\s+/g, "").trim();
+  if (!cleaned) return 0;
   if (cleaned.includes(",") && cleaned.includes(".")) {
     const num = Number(cleaned.replace(/\./g, "").replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
-
   if (cleaned.includes(",")) {
     const num = Number(cleaned.replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
-
-  // Só remove pontos como separador de milhar quando houver 2 ou mais pontos (ex.: 1.004.040)
-  const dotCount = (cleaned.match(/\./g) || []).length;
-  if (dotCount >= 2 && /^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
-    const num = Number(cleaned.replace(/\./g, ""));
-    return Number.isFinite(num) ? num : 0;
-  }
-
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : 0;
 }
@@ -248,7 +224,21 @@ function normalizeHeaderKey(key: string): string {
     .replace(/^_|_$/g, "");
 }
 
-function workbookToObjects(workbook: XLSX.WorkBook): Record<string, unknown>[] {
+async function readSpreadsheetObjects(file: File): Promise<Record<string, unknown>[]> {
+  const buffer = await file.arrayBuffer();
+  const isCsv = file.name.toLowerCase().endsWith(".csv");
+
+  let workbook: XLSX.WorkBook;
+  if (isCsv) {
+    let text = new TextDecoder("utf-8").decode(buffer);
+    if (text.includes("\uFFFD")) {
+      text = new TextDecoder("iso-8859-1").decode(buffer);
+    }
+    workbook = XLSX.read(text, { type: "string" });
+  } else {
+    workbook = XLSX.read(buffer, { type: "array" });
+  }
+
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) return [];
   const sheet = workbook.Sheets[firstSheetName];
@@ -296,31 +286,8 @@ function workbookToObjects(workbook: XLSX.WorkBook): Record<string, unknown>[] {
   return objects;
 }
 
-function parseCsvTextToObjects(csvText: string): Record<string, unknown>[] {
-  const cleanText = csvText.replace(/^\uFEFF/, "");
-  const workbook = XLSX.read(cleanText, { type: "string" });
-  return workbookToObjects(workbook);
-}
-
-async function readSpreadsheetObjects(file: File): Promise<Record<string, unknown>[]> {
-  const buffer = await file.arrayBuffer();
-  const isCsv = file.name.toLowerCase().endsWith(".csv");
-
-  let workbook: XLSX.WorkBook;
-  if (isCsv) {
-    let text = new TextDecoder("utf-8").decode(buffer);
-    if (text.includes("\uFFFD")) {
-      text = new TextDecoder("iso-8859-1").decode(buffer);
-    }
-    workbook = XLSX.read(text, { type: "string" });
-  } else {
-    workbook = XLSX.read(buffer, { type: "array" });
-  }
-
-  return workbookToObjects(workbook);
-}
-
-function mapStockRows(rowsObj: Record<string, unknown>[]): ParseResult<StockInputRow> {
+async function parseStockSpreadsheet(file: File): Promise<ParseResult<StockInputRow>> {
+  const rowsObj = await readSpreadsheetObjects(file);
   const rows: StockInputRow[] = [];
   const warnings: string[] = [];
 
@@ -338,15 +305,6 @@ function mapStockRows(rowsObj: Record<string, unknown>[]): ParseResult<StockInpu
     const custo = parsePtBrNumber(
       raw.custo_unit ?? raw.custo_unitario ?? raw.valor_unit ?? raw.custo
     );
-    const rawValorTotal =
-      raw.valor_total ?? raw.vlr_total ?? raw.total_estoque ?? raw.valor_estoque;
-    const temValorTotal =
-      rawValorTotal !== undefined &&
-      String(rawValorTotal).trim() !== "" &&
-      String(rawValorTotal).trim() !== "-";
-    const valorTotal = temValorTotal
-      ? Math.max(0, parsePtBrNumber(rawValorTotal))
-      : undefined;
 
     rows.push({
       sku,
@@ -354,14 +312,14 @@ function mapStockRows(rowsObj: Record<string, unknown>[]): ParseResult<StockInpu
       saldo: Math.max(0, saldo),
       demanda_media_dia: Math.max(0, demanda),
       custo_unit: Math.max(0, custo),
-      valor_total: valorTotal,
     });
   });
 
   return { rows, warnings };
 }
 
-function mapSuppliesRows(rowsObj: Record<string, unknown>[]): ParseResult<SupplyInputRow> {
+async function parseSuppliesSpreadsheet(file: File): Promise<ParseResult<SupplyInputRow>> {
+  const rowsObj = await readSpreadsheetObjects(file);
   const rows: SupplyInputRow[] = [];
   const warnings: string[] = [];
 
@@ -407,7 +365,8 @@ function mapSuppliesRows(rowsObj: Record<string, unknown>[]): ParseResult<Supply
   return { rows, warnings };
 }
 
-function mapPcpRows(rowsObj: Record<string, unknown>[]): ParseResult<PcpOrderRow> {
+async function parsePcpSpreadsheet(file: File): Promise<ParseResult<PcpOrderRow>> {
+  const rowsObj = await readSpreadsheetObjects(file);
   const rows: PcpOrderRow[] = [];
   const warnings: string[] = [];
 
@@ -449,9 +408,10 @@ function mapPcpRows(rowsObj: Record<string, unknown>[]): ParseResult<PcpOrderRow
   return { rows, warnings };
 }
 
-function mapDistributionRows(
-  rowsObj: Record<string, unknown>[]
-): ParseResult<DistributionOrderRow> {
+async function parseDistributionSpreadsheet(
+  file: File
+): Promise<ParseResult<DistributionOrderRow>> {
+  const rowsObj = await readSpreadsheetObjects(file);
   const rows: DistributionOrderRow[] = [];
   const warnings: string[] = [];
 
@@ -505,40 +465,6 @@ function mapDistributionRows(
 
   if (rows.length === 0) warnings.push("Nenhum embarque encontrado na planilha de distribuição.");
   return { rows, warnings };
-}
-
-async function parseStockSpreadsheet(file: File): Promise<ParseResult<StockInputRow>> {
-  const rowsObj = await readSpreadsheetObjects(file);
-  return mapStockRows(rowsObj);
-}
-
-async function parseSuppliesSpreadsheet(file: File): Promise<ParseResult<SupplyInputRow>> {
-  const rowsObj = await readSpreadsheetObjects(file);
-  return mapSuppliesRows(rowsObj);
-}
-
-async function parsePcpSpreadsheet(file: File): Promise<ParseResult<PcpOrderRow>> {
-  const rowsObj = await readSpreadsheetObjects(file);
-  return mapPcpRows(rowsObj);
-}
-
-async function parseDistributionSpreadsheet(
-  file: File
-): Promise<ParseResult<DistributionOrderRow>> {
-  const rowsObj = await readSpreadsheetObjects(file);
-  return mapDistributionRows(rowsObj);
-}
-
-async function fetchCsvObjects(url: string): Promise<Record<string, unknown>[]> {
-  if (!url.trim()) return [];
-  const sep = url.includes("?") ? "&" : "?";
-  const cacheBustedUrl = `${url}${sep}_cb=${Date.now()}`;
-  const response = await fetch(cacheBustedUrl, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  const csvText = await response.text();
-  return parseCsvTextToObjects(csvText);
 }
 
 function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
@@ -607,7 +533,6 @@ export function App() {
     () => localStorage.getItem(STORAGE_KEYS.distMeta) || "Base Inicial (8 Embarques)"
   );
 
-  const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [importSuccess, setImportSuccess] = useState<string>("");
 
@@ -626,103 +551,6 @@ export function App() {
   const suppliesFileInputRef = useRef<HTMLInputElement | null>(null);
   const pcpFileInputRef = useRef<HTMLInputElement | null>(null);
   const distFileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const syncFromGoogleSheets = async (showFeedback = false) => {
-    setIsSyncingSheets(true);
-    const syncWarnings: string[] = [];
-    let updatedCount = 0;
-
-    try {
-      if (SHEET_CSV_URLS.stock.trim()) {
-        try {
-          const rawStock = await fetchCsvObjects(SHEET_CSV_URLS.stock);
-          const parsedStock = mapStockRows(rawStock);
-          if (parsedStock.rows.length > 0) {
-            setStockData(parsedStock.rows);
-            setStockSourceLabel(`Google Sheets (${parsedStock.rows.length} SKUs)`);
-            updatedCount++;
-          }
-          if (parsedStock.warnings.length > 0) {
-            syncWarnings.push(...parsedStock.warnings.map((w) => `[Estoque] ${w}`));
-          }
-        } catch (err) {
-          syncWarnings.push(
-            `[Estoque] Falha ao ler Google Sheets (${err instanceof Error ? err.message : "erro"}).`
-          );
-        }
-      }
-
-      if (SHEET_CSV_URLS.supplies.trim()) {
-        try {
-          const rawSupplies = await fetchCsvObjects(SHEET_CSV_URLS.supplies);
-          const parsedSupplies = mapSuppliesRows(rawSupplies);
-          if (parsedSupplies.rows.length > 0) {
-            setSuppliesData(parsedSupplies.rows);
-            setSuppliesSourceLabel(`Google Sheets (${parsedSupplies.rows.length} POs)`);
-            updatedCount++;
-          }
-          if (parsedSupplies.warnings.length > 0) {
-            syncWarnings.push(...parsedSupplies.warnings.map((w) => `[Suprimentos] ${w}`));
-          }
-        } catch (err) {
-          syncWarnings.push(
-            `[Suprimentos] Falha ao ler Google Sheets (${err instanceof Error ? err.message : "erro"}).`
-          );
-        }
-      }
-
-      if (SHEET_CSV_URLS.pcp.trim()) {
-        try {
-          const rawPcp = await fetchCsvObjects(SHEET_CSV_URLS.pcp);
-          const parsedPcp = mapPcpRows(rawPcp);
-          if (parsedPcp.rows.length > 0) {
-            setPcpData(parsedPcp.rows);
-            setPcpSourceLabel(`Google Sheets (${parsedPcp.rows.length} OPs)`);
-            updatedCount++;
-          }
-          if (parsedPcp.warnings.length > 0) {
-            syncWarnings.push(...parsedPcp.warnings.map((w) => `[PCP] ${w}`));
-          }
-        } catch (err) {
-          syncWarnings.push(
-            `[PCP] Falha ao ler Google Sheets (${err instanceof Error ? err.message : "erro"}).`
-          );
-        }
-      }
-
-      if (SHEET_CSV_URLS.dist.trim()) {
-        try {
-          const rawDist = await fetchCsvObjects(SHEET_CSV_URLS.dist);
-          const parsedDist = mapDistributionRows(rawDist);
-          if (parsedDist.rows.length > 0) {
-            setDistData(parsedDist.rows);
-            setDistSourceLabel(`Google Sheets (${parsedDist.rows.length} Embarques)`);
-            updatedCount++;
-          }
-          if (parsedDist.warnings.length > 0) {
-            syncWarnings.push(...parsedDist.warnings.map((w) => `[Distribuição] ${w}`));
-          }
-        } catch (err) {
-          syncWarnings.push(
-            `[Distribuição] Falha ao ler Google Sheets (${err instanceof Error ? err.message : "erro"}).`
-          );
-        }
-      }
-
-      if (syncWarnings.length > 0) {
-        setImportWarnings(syncWarnings);
-      }
-      if (showFeedback && updatedCount > 0) {
-        setImportSuccess(`Dados sincronizados com o Google Sheets (${updatedCount} aba(s)).`);
-      }
-    } finally {
-      setIsSyncingSheets(false);
-    }
-  };
-
-  useEffect(() => {
-    void syncFromGoogleSheets(false);
-  }, []);
 
   useEffect(() => {
     try {
@@ -762,10 +590,7 @@ export function App() {
 
   const enrichedStock: EnrichedStockItem[] = useMemo(() => {
     const base = stockData.map((item) => {
-      const valorEstoque =
-        typeof item.valor_total === "number" && Number.isFinite(item.valor_total)
-          ? item.valor_total
-          : item.saldo * item.custo_unit;
+      const valorEstoque = item.saldo * item.custo_unit;
       const coberturaDias =
         item.demanda_media_dia > 0 ? item.saldo / item.demanda_media_dia : item.saldo > 0 ? 999 : 0;
       const statusCobertura: "CRITICO" | "SAUDAVEL" | "EXCESSO" =
@@ -1494,27 +1319,16 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => void syncFromGoogleSheets(true)}
-              disabled={isSyncingSheets}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-emerald-200 hover:text-white bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/30 transition cursor-pointer shrink-0 disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isSyncingSheets ? "animate-spin" : ""}`} />
-              {isSyncingSheets ? "Sincronizando..." : "Atualizar Sheets"}
-            </button>
-
-            <button
-              onClick={handleResetDefaultData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800 transition cursor-pointer shrink-0"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Repor Base
-            </button>
-          </div>
+          <button
+            onClick={handleResetDefaultData}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800 transition cursor-pointer shrink-0"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Repor Base
+          </button>
         </div>
 
-        <nav className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-1 border-t border-slate-800/60 overflow-x-auto">
+        <nav className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-1 border-t border-slate-800/60">
           {[
             { id: "executiva", label: "Visão Executiva", icon: BarChart3 },
             { id: "estoque", label: "Cobertura e Inteligência de Estoque", icon: Package },
