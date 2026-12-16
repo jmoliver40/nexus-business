@@ -219,7 +219,9 @@ function parsePtBrNumber(raw: unknown): number {
     return Number.isFinite(num) ? num : 0;
   }
 
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+  // Só remove pontos como separador de milhar quando houver 2 ou mais pontos (ex.: 1.004.040)
+  const dotCount = (cleaned.match(/\./g) || []).length;
+  if (dotCount >= 2 && /^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
     const num = Number(cleaned.replace(/\./g, ""));
     return Number.isFinite(num) ? num : 0;
   }
