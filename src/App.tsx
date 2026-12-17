@@ -1485,7 +1485,7 @@ export function App() {
                     <span className="text-emerald-400 font-medium">POs no prazo</span>
                   )}
                   <span className="text-slate-500"> • </span>
-                  <span className="text-slate-400">{supplyKpis.reporAgoraCount} repor agora</span>
+                  <span className="text-slate-400">{supplyKpis.totalPos} POs abertos</span>
                 </div>
               </button>
 
@@ -1848,7 +1848,7 @@ export function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <div className="text-xs text-slate-400">Carteira em Aberto</div>
                 <div className="text-xl font-bold text-white mt-1">
@@ -1862,13 +1862,6 @@ export function App() {
                   {supplyKpis.atrasadosCount} POs
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">Atraso &gt; 0 dia</div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 border-l-4 border-l-amber-500">
-                <div className="text-xs text-slate-400">Repor Agora</div>
-                <div className="text-xl font-bold text-amber-400 mt-1">
-                  {supplyKpis.reporAgoraCount} itens
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Prioridade imediata</div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <div className="text-xs text-slate-400">Lead Time Médio</div>
