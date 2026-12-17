@@ -901,10 +901,10 @@ export function App() {
         area: "PCP",
         areaLabel: "Planejamento e Controle da Produção",
         prioridade: "ALTA",
-        titulo: `Rebalancear ${gargalos.length} linha(s) acima de 100% de capacidade`,
-        detalhe: gargalos
+        titulo: `Rebalancear carga em ${gargalos.length} linha(s) acima de 100%`,
+        detalhe: `Redistribuir horas: ${gargalos
           .map((g) => `${g.linha} (${formatNumber((g.horasAlocadas / g.capacidadeHoras) * 100, 0)}%)`)
-          .join(" • "),
+          .join(" • ")}`,
         impacto: "Elimina gargalo",
         targetTab: "pcp",
       });
@@ -917,8 +917,8 @@ export function App() {
         area: "PCP",
         areaLabel: "Planejamento e Controle da Produção",
         prioridade: "MEDIA",
-        titulo: `Recuperar ${totalHoras}h de atraso em ${atrasadas.length} OP(s)`,
-        detalhe: `Ordens: ${atrasadas.map((o) => `${o.opId} (+${o.atrasoHoras}h)`).join(", ")}`,
+        titulo: `Recuperar ${totalHoras}h de programação em ${atrasadas.length} OP(s) atrasada(s)`,
+        detalhe: `Ajustar sequenciamento: ${atrasadas.map((o) => `${o.opId} (+${o.atrasoHoras}h)`).join(", ")}`,
         impacto: "Eleva aderência",
         targetTab: "pcp",
       });
