@@ -192,16 +192,32 @@ function formatNumber(value: number, decimals = 1): string {
 function parsePtBrNumber(raw: unknown): number {
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
   if (raw === null || raw === undefined) return 0;
-  const cleaned = String(raw).replace(/R\$/gi, "").replace(/\s+/g, "").trim();
-  if (!cleaned) return 0;
+  const cleaned = String(raw)
+    .replace(/R\$/gi, "")
+    .replace(/\s+/g, "")
+    .trim();
+  if (!cleaned || cleaned === "-") return 0;
+
+  // Formato BR com milhar e decimal: 1.250,50 -> 1250.50
   if (cleaned.includes(",") && cleaned.includes(".")) {
     const num = Number(cleaned.replace(/\./g, "").replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
+
+  // Formato BR apenas com vírgula decimal: 295,00 -> 295.00
   if (cleaned.includes(",")) {
     const num = Number(cleaned.replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
+
+  // Apenas ponto: se tiver 2 ou mais pontos (ex.: 1.004.040), remove pontos de milhar
+  const dotCount = (cleaned.match(/\./g) || []).length;
+  if (dotCount >= 2) {
+    const num = Number(cleaned.replace(/\./g, ""));
+    return Number.isFinite(num) ? num : 0;
+  }
+
+  // Número simples ou decimal com um único ponto (ex.: 295.00 ou 15)
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : 0;
 }
