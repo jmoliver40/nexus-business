@@ -198,26 +198,22 @@ function parsePtBrNumber(raw: unknown): number {
     .trim();
   if (!cleaned || cleaned === "-") return 0;
 
-  // Formato BR com milhar e decimal: 1.250,50 -> 1250.50
   if (cleaned.includes(",") && cleaned.includes(".")) {
     const num = Number(cleaned.replace(/\./g, "").replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
 
-  // Formato BR apenas com vírgula decimal: 295,00 -> 295.00
   if (cleaned.includes(",")) {
     const num = Number(cleaned.replace(",", "."));
     return Number.isFinite(num) ? num : 0;
   }
 
-  // Apenas ponto: se tiver 2 ou mais pontos (ex.: 1.004.040), remove pontos de milhar
   const dotCount = (cleaned.match(/\./g) || []).length;
   if (dotCount >= 2) {
     const num = Number(cleaned.replace(/\./g, ""));
     return Number.isFinite(num) ? num : 0;
   }
 
-  // Número simples ou decimal com um único ponto (ex.: 295.00 ou 15)
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : 0;
 }
@@ -803,35 +799,73 @@ export function App() {
 
   const supplyActions: ActionPlanItem[] = useMemo(() => {
     const list: ActionPlanItem[] = [];
-    const atrasados = enrichedSupplies.filter((p) => p.atraso_dias > 0);
-    const reporAgora = enrichedSupplies.filter((p) => p.reporAgora);
+
+    const bySkuMap = new Map<
+      string,
+      {
+        sku: string;
+        poIds: string[];
+        maiorAtraso: number;
+        valorAberto: number;
+        reporAgora: boolean;
+      }
+    >();
+
+    enrichedSupplies.forEach((po) => {
+      const key = po.sku.trim().toUpperCase();
+      const current = bySkuMap.get(key);
+      if (!current) {
+        bySkuMap.set(key, {
+          sku: po.sku,
+          poIds: [po.po_id],
+          maiorAtraso: po.atraso_dias,
+          valorAberto: po.valorAberto,
+          reporAgora: po.reporAgora,
+        });
+      } else {
+        if (!current.poIds.includes(po.po_id)) {
+          current.poIds.push(po.po_id);
+        }
+        current.maiorAtraso = Math.max(current.maiorAtraso, po.atraso_dias);
+        current.valorAberto += po.valorAberto;
+        current.reporAgora = current.reporAgora || po.reporAgora;
+      }
+    });
+
+    const uniqueSupplies = Array.from(bySkuMap.values());
+    const atrasados = uniqueSupplies.filter((item) => item.maiorAtraso > 0);
+    const atrasadosSkuSet = new Set(atrasados.map((item) => item.sku.toUpperCase()));
+    const reporSemAtraso = uniqueSupplies.filter(
+      (item) => item.reporAgora && !atrasadosSkuSet.has(item.sku.toUpperCase())
+    );
 
     if (atrasados.length > 0) {
-      const maiorAtraso = Math.max(...atrasados.map((p) => p.atraso_dias));
+      const maiorAtraso = Math.max(...atrasados.map((p) => p.maiorAtraso));
       const valorAtraso = atrasados.reduce((acc, p) => acc + p.valorAberto, 0);
+      const allPoIds = Array.from(new Set(atrasados.flatMap((p) => p.poIds)));
       list.push({
         id: "sp-atraso",
         area: "SUPRIMENTOS",
         areaLabel: "Suprimentos e Procurement",
         prioridade: "ALTA",
-        titulo: `Cobrar ${atrasados.length} PO(s) em atraso (até +${maiorAtraso}d)`,
-        detalhe: `${atrasados
+        titulo: `Cobrar ${allPoIds.length} PO(s) em atraso (${atrasados.length} SKU(s), até +${maiorAtraso}d)`,
+        detalhe: `${allPoIds.slice(0, 3).join(", ")} • SKUs: ${atrasados
           .slice(0, 3)
-          .map((p) => p.po_id)
+          .map((p) => p.sku)
           .join(", ")} • Carteira em atraso: ${formatCurrency(valorAtraso)}`,
         impacto: "Antecipa entrega",
         targetTab: "suprimentos",
       });
     }
 
-    if (reporAgora.length > 0) {
+    if (reporSemAtraso.length > 0) {
       list.push({
         id: "sp-repor",
         area: "SUPRIMENTOS",
         areaLabel: "Suprimentos e Procurement",
         prioridade: "ALTA",
-        titulo: `Priorizar ${reporAgora.length} item(ns) sinalizados para Repor Agora`,
-        detalhe: `SKUs: ${reporAgora
+        titulo: `Priorizar ${reporSemAtraso.length} SKU(s) adicionais para Repor Agora`,
+        detalhe: `SKUs: ${reporSemAtraso
           .slice(0, 4)
           .map((p) => p.sku)
           .join(", ")}`,
