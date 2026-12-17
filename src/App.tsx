@@ -20,7 +20,7 @@ import {
 type TabId = "executiva" | "estoque" | "suprimentos" | "pcp" | "distribuicao";
 type StockStatusFilter = "TODOS" | "CRITICO" | "SAUDAVEL" | "EXCESSO";
 type AbcFilter = "TODOS" | "A" | "B" | "C";
-type SupplyFilter = "TODOS" | "REPOR_AGORA" | "ATRASADO" | "NO_PRAZO";
+type SupplyFilter = "TODOS" | "ATRASADO" | "NO_PRAZO";
 type ActionAreaFilter = "TODAS" | "ESTOQUE" | "SUPRIMENTOS" | "PCP" | "DISTRIBUICAO";
 
 interface StockInputRow {
@@ -1022,7 +1022,6 @@ export function App() {
         item.sku.toLowerCase().includes(supplySearch.toLowerCase()) ||
         item.descricao.toLowerCase().includes(supplySearch.toLowerCase());
       if (!matchesSearch) return false;
-      if (supplyFilter === "REPOR_AGORA") return item.reporAgora;
       if (supplyFilter === "ATRASADO") return item.atraso_dias > 0;
       if (supplyFilter === "NO_PRAZO") return item.atraso_dias === 0;
       return true;
@@ -1897,7 +1896,6 @@ export function App() {
                 {(
                   [
                     { id: "TODOS", label: "Todos" },
-                    { id: "REPOR_AGORA", label: "Repor Agora" },
                     { id: "ATRASADO", label: "Em Atraso" },
                     { id: "NO_PRAZO", label: "No Prazo" },
                   ] as { id: SupplyFilter; label: string }[]
