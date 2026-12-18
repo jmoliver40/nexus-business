@@ -8,6 +8,13 @@ export interface ImportResult<T> {
   warnings: string[];
 }
 
+export const CLOUD_SHEET_URLS = {
+  estoque: import.meta.env.VITE_SHEET_ESTOQUE_URL as string | undefined,
+  distribuicao: import.meta.env.VITE_SHEET_DISTRIBUICAO_URL as string | undefined,
+  pcp: import.meta.env.VITE_SHEET_PCP_URL as string | undefined,
+  suprimentos: import.meta.env.VITE_SHEET_SUPRIMENTOS_URL as string | undefined,
+};
+
 function normalizeHeader(value: unknown): string {
   return String(value ?? "")
     .normalize("NFD")
@@ -68,7 +75,7 @@ function detectHeaderRowIndex(matrix: unknown[][], expectedKeys: string[]): numb
 
     if (score > bestScore) {
       bestScore = score;
-      bestScore > 0 && (bestIdx = i);
+      if (bestScore > 0) bestIdx = i;
     }
   }
 
@@ -87,17 +94,21 @@ function findColumnIndex(headers: string[], candidates: string[]): number {
   return -1;
 }
 
+function parseCsvMatrix(csvText: string): unknown[][] {
+  const cleanedText = csvText.replace(/^\uFEFF/, "");
+  const parsed = Papa.parse<unknown[]>(cleanedText, {
+    header: false,
+    skipEmptyLines: false,
+  });
+  return Array.isArray(parsed.data) ? parsed.data : [];
+}
+
 async function readMatrixFromFile(file: File): Promise<unknown[][]> {
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith(".csv")) {
     const text = await file.text();
-    const cleanedText = text.replace(/^\uFEFF/, "");
-    const parsed = Papa.parse<unknown[]>(cleanedText, {
-      header: false,
-      skipEmptyLines: false,
-    });
-    return Array.isArray(parsed.data) ? parsed.data : [];
+    return parseCsvMatrix(text);
   }
 
   const buffer = await file.arrayBuffer();
@@ -112,9 +123,8 @@ async function readMatrixFromFile(file: File): Promise<unknown[][]> {
   });
 }
 
-export async function importStockFile(file: File): Promise<ImportResult<StockRow>> {
+function parseStockMatrix(matrix: unknown[][]): ImportResult<StockRow> {
   const warnings: string[] = [];
-  const matrix = await readMatrixFromFile(file);
 
   if (matrix.length === 0) {
     return { items: [], warnings: ["Arquivo vazio ou sem linhas legíveis."] };
@@ -195,9 +205,8 @@ export async function importStockFile(file: File): Promise<ImportResult<StockRow
   return { items, warnings };
 }
 
-export async function importSuppliesFile(file: File): Promise<ImportResult<SupplyItem>> {
+function parseSuppliesMatrix(matrix: unknown[][]): ImportResult<SupplyItem> {
   const warnings: string[] = [];
-  const matrix = await readMatrixFromFile(file);
 
   if (matrix.length === 0) {
     return { items: [], warnings: ["Arquivo de suprimentos vazio ou sem linhas legíveis."] };
@@ -270,4 +279,41 @@ export async function importSuppliesFile(file: File): Promise<ImportResult<Suppl
   }
 
   return { items, warnings };
+}
+
+export async function importStockFile(file: File): Promise<ImportResult<StockRow>> {
+  const matrix = await readMatrixFromFile(file);
+  return parseStockMatrix(matrix);
+}
+
+export async function importSuppliesFile(file: File): Promise<ImportResult<SupplyItem>> {
+  const matrix = await readMatrixFromFile(file);
+  return parseSuppliesMatrix(matrix);
+}
+
+export async function fetchSheetCsvText(url?: string): Promise<string> {
+  const trimmed = String(url ?? "").trim();
+  if (!trimmed) {
+    throw new Error("URL da planilha não configurada nas variáveis de ambiente.");
+  }
+  const sep = trimmed.includes("?") ? "&" : "?";
+  const response = await fetch(`${trimmed}${sep}_t=${Date.now()}`, {
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(`Falha ao carregar CSV (${response.status})`);
+  }
+  return response.text();
+}
+
+export async function fetchAndImportStockFromEnv(): Promise<ImportResult<StockRow>> {
+  const csv = await fetchSheetCsvText(CLOUD_SHEET_URLS.estoque);
+  const matrix = parseCsvMatrix(csv);
+  return parseStockMatrix(matrix);
+}
+
+export async function fetchAndImportSuppliesFromEnv(): Promise<ImportResult<SupplyItem>> {
+  const csv = await fetchSheetCsvText(CLOUD_SHEET_URLS.suprimentos);
+  const matrix = parseCsvMatrix(csv);
+  return parseSuppliesMatrix(matrix);
 }
