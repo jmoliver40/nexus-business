@@ -2,6 +2,24 @@ import * as XLSX from "xlsx";
 import Papa from "papaparse";
 import type { StockRow } from "../components/StockModule";
 import type { SupplyItem } from "../components/SuppliesModule";
+export interface StockInputRow {
+  sku: string;
+  descricao: string;
+  saldo: number;
+  demanda_media_dia: number;
+  custo_unit: number;
+}
+
+export interface SupplyInputRow {
+  po_id: string;
+  sku: string;
+  descricao: string;
+  qtd_aberta: number;
+  custo_unit: number;
+  lead_time_dias: number;
+  atraso_dias: number;
+  classe_abc: "A" | "B" | "C";
+}
 
 export interface ImportResult<T> {
   items: T[];
@@ -310,6 +328,42 @@ export async function fetchAndImportStockFromEnv(): Promise<ImportResult<StockRo
   const csv = await fetchSheetCsvText(CLOUD_SHEET_URLS.estoque);
   const matrix = parseCsvMatrix(csv);
   return parseStockMatrix(matrix);
+}
+export async function fetchStockCloudRows(): Promise<ImportResult<StockInputRow>> {
+  const { items, warnings } = await fetchAndImportStockFromEnv();
+  const mapped: StockInputRow[] = items.map((row) => ({
+    sku: String(row.sku ?? "").trim(),
+    descricao: String(row.description ?? row.sku ?? "").trim(),
+    saldo: Math.max(0, Number(row.stockQty) || 0),
+    demanda_media_dia: Math.max(0, Number(row.dailyDemand) || 0),
+    custo_unit: Math.max(0, Number(row.unitCost) || 0),
+  }));
+  return { items: mapped, warnings };
+}
+
+export async function fetchSuppliesCloudRows(): Promise<ImportResult<SupplyInputRow>> {
+  const { items, warnings } = await fetchAndImportSuppliesFromEnv();
+  const mapped: SupplyInputRow[] = items.map((row, idx) => {
+    const rawId = String(row.id ?? "").trim();
+    const match = rawId.match(/^(.+?)\s*\((.+?)\)$/);
+    const po_id = match ? match[1].trim() : rawId || `PO-${idx + 1}`;
+    const sku = match ? match[2].trim() : rawId || `SKU-${idx + 1}`;
+    const catUpper = String(row.category ?? "").toUpperCase();
+    const classe_abc: "A" | "B" | "C" =
+      catUpper === "A" || catUpper === "B" || catUpper === "C" ? catUpper : "C";
+
+    return {
+      po_id,
+      sku,
+      descricao: String(row.name ?? sku).trim(),
+      qtd_aberta: Math.max(0, Number(row.currentStock) || 0),
+      custo_unit: Math.max(0, Number(row.unitCost) || 0),
+      lead_time_dias: Math.max(0, Number(row.leadTimeDays) || 0),
+      atraso_dias: 0,
+      classe_abc,
+    };
+  });
+  return { items: mapped, warnings };
 }
 
 export async function fetchAndImportSuppliesFromEnv(): Promise<ImportResult<SupplyItem>> {
