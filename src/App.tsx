@@ -600,6 +600,51 @@ export function App() {
       // Ignora
     }
   }, [distData, distSourceLabel]);
+  useEffect(() => {
+  let active = true;
+
+  async function loadCloudSheets() {
+    const warnings: string[] = [];
+    const synced: string[] = [];
+
+    const [stockRes, suppliesRes] = await Promise.allSettled([
+      fetchStockCloudRows(),
+      fetchSuppliesCloudRows(),
+    ]);
+
+    if (!active) return;
+
+    if (stockRes.status === "fulfilled" && stockRes.value.items.length > 0) {
+      setStockData(stockRes.value.items);
+      setStockSourceLabel("Google Sheets (Nuvem)");
+      synced.push(`Estoque (${stockRes.value.items.length})`);
+      warnings.push(...stockRes.value.warnings);
+    } else if (stockRes.status === "rejected") {
+      warnings.push(`Estoque: ${stockRes.reason?.message || "erro ao carregar"}`);
+    }
+
+    if (suppliesRes.status === "fulfilled" && suppliesRes.value.items.length > 0) {
+      setSuppliesData(suppliesRes.value.items);
+      setSuppliesSourceLabel("Google Sheets (Nuvem)");
+      synced.push(`Suprimentos (${suppliesRes.value.items.length})`);
+      warnings.push(...suppliesRes.value.warnings);
+    } else if (suppliesRes.status === "rejected") {
+      warnings.push(`Suprimentos: ${suppliesRes.reason?.message || "erro ao carregar"}`);
+    }
+
+    if (synced.length) {
+      setImportSuccess(`Nuvem: ${synced.join(" • ")}`);
+    }
+    if (warnings.length) {
+      setImportWarnings(warnings);
+    }
+  }
+
+  loadCloudSheets();
+  return () => {
+    active = false;
+  };
+}, []);
 
   const enrichedStock: EnrichedStockItem[] = useMemo(() => {
     const base = stockData.map((item) => {
