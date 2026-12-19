@@ -564,6 +564,61 @@ export function App() {
   const suppliesFileInputRef = useRef<HTMLInputElement | null>(null);
   const pcpFileInputRef = useRef<HTMLInputElement | null>(null);
   const distFileInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    let active = true;
+
+    async function syncCloudSheets() {
+      const warnings: string[] = [];
+      const synced: string[] = [];
+
+      const [stockResult, suppliesResult] = await Promise.allSettled([
+        fetchAndImportStockFromEnv(),
+        fetchAndImportSuppliesFromEnv(),
+      ]);
+
+      if (!active) return;
+
+      if (stockResult.status === "fulfilled") {
+        const items = stockResult.value.items as unknown as StockInputRow[];
+        if (items?.length) {
+          setStockData(items);
+          setStockSourceLabel("Google Sheets (Nuvem)");
+          synced.push(`Estoque (${items.length})`);
+        }
+        if (stockResult.value.warnings?.length) {
+          warnings.push(...stockResult.value.warnings);
+        }
+      } else {
+        warnings.push(`Estoque nuvem: ${stockResult.reason?.message || "falha ao ler CSV"}`);
+      }
+
+      if (suppliesResult.status === "fulfilled") {
+        const items = suppliesResult.value.items as unknown as SupplyInputRow[];
+        if (items?.length) {
+          setSuppliesData(items);
+          setSuppliesSourceLabel("Google Sheets (Nuvem)");
+          synced.push(`Suprimentos (${items.length})`);
+        }
+        if (suppliesResult.value.warnings?.length) {
+          warnings.push(...suppliesResult.value.warnings);
+        }
+      } else {
+        warnings.push(`Suprimentos nuvem: ${suppliesResult.reason?.message || "falha ao ler CSV"}`);
+      }
+
+      if (synced.length) {
+        setImportSuccess(`Sincronizado via nuvem: ${synced.join(" • ")}`);
+      }
+      if (warnings.length) {
+        setImportWarnings(warnings);
+      }
+    }
+
+    syncCloudSheets();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
