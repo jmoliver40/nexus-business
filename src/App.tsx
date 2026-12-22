@@ -356,7 +356,15 @@ async function parseSuppliesSpreadsheet(file: File): Promise<ParseResult<SupplyI
       0,
       Math.round(parsePtBrNumber(raw.lead_time_dias ?? raw.lead_time ?? raw.lt ?? 10))
     );
-    const atraso = Math.max(0, Math.round(parsePtBrNumber(raw.atraso_dias ?? raw.atraso ?? 0)));
+    const rawAtraso =
+  raw.atraso_dias ??
+  raw.atraso ??
+  raw.dias_atraso ??
+  raw["atraso_dias "] ??
+  raw["\ufeffatraso_dias"] ??
+  0;
+
+const atraso = Math.max(0, Math.round(parsePtBrNumber(rawAtraso)));
     const rawAbc = String(raw.classe_abc ?? raw.abc ?? raw.curva_abc ?? "B")
       .trim()
       .toUpperCase();
