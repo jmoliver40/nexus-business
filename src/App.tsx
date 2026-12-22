@@ -356,15 +356,25 @@ async function parseSuppliesSpreadsheet(file: File): Promise<ParseResult<SupplyI
       0,
       Math.round(parsePtBrNumber(raw.lead_time_dias ?? raw.lead_time ?? raw.lt ?? 10))
     );
-    const rawAtraso =
-  raw.atraso_dias ??
-  raw.atraso ??
-  raw.dias_atraso ??
-  raw["atraso_dias "] ??
-  raw["\ufeffatraso_dias"] ??
-  0;
+   const rawEntries = Object.entries(raw as Record<string, unknown>);
+    const findRawValue = (candidates: string[]) => {
+      for (const [k, v] of rawEntries) {
+        const cleanKey = k.replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (candidates.includes(cleanKey) && v !== undefined && v !== null && String(v).trim() !== "") {
+          return v;
+        }
+      }
+      return 0;
+    };
 
-const atraso = Math.max(0, Math.round(parsePtBrNumber(rawAtraso)));
+    const atraso = Math.max(
+      0,
+      Math.round(
+        parsePtBrNumber(
+          findRawValue(["atrasodias", "diasatraso", "atraso", "delaydays", "atrasoemdias"])
+        )
+      )
+    );
     const rawAbc = String(raw.classe_abc ?? raw.abc ?? raw.curva_abc ?? "B")
       .trim()
       .toUpperCase();
