@@ -1606,7 +1606,22 @@ export function App() {
                 </div>
               </button>
             </div>
-
+<ExecutiveHistorySection
+              currentMetrics={{
+                stockValue: stockKpis.totalValue,
+                stockCriticalCount: stockKpis.criticalCount,
+                stockAvgCoverageDays: stockKpis.avgCoverageDays,
+                supplyOpenValue: supplyKpis.openValue,
+                supplyDelayedCount: supplyKpis.delayedCount,
+                supplyAvgLeadTimeDays: supplyKpis.avgLeadTimeDays,
+                pcpAdherencePct: pcpKpis.adherencePct,
+                pcpAvgOccupancyPct: pcpKpis.avgOccupancyPct,
+                pcpDelayedOrdersCount: pcpKpis.delayedOrdersCount,
+                distOtifPct: distKpis.otifPct,
+                distDelayedShipmentsCount: distKpis.delayedShipmentsCount,
+                distAvgLeadTimeDays: distKpis.leadTimeMedio,
+              }}
+            />
             <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
