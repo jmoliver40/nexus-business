@@ -2,6 +2,7 @@ import * as XLSX from "xlsx";
 import Papa from "papaparse";
 import type { StockRow } from "../components/StockModule";
 import type { SupplyItem } from "../components/SuppliesModule";
+
 export interface StockInputRow {
   sku: string;
   descricao: string;
@@ -63,7 +64,10 @@ export function parsePtBrNumber(value: unknown): number {
     cleaned = cleaned.replace(/\./g, "").replace(",", ".");
   } else {
     const dotParts = cleaned.split(".");
-    if (dotParts.length > 2 || (dotParts.length === 2 && dotParts[1].length === 3 && /^\d+$/.test(dotParts[0]))) {
+    if (
+      dotParts.length > 2 ||
+      (dotParts.length === 2 && dotParts[1].length === 3 && /^\d+$/.test(dotParts[0]))
+    ) {
       cleaned = cleaned.replace(/\./g, "");
     }
   }
@@ -209,7 +213,8 @@ function parseStockMatrix(matrix: unknown[][]): ImportResult<StockRow> {
     items.push({
       sku,
       description: description || sku,
-      category: catIdx !== -1 && String(row[catIdx] ?? "").trim() ? String(row[catIdx]).trim() : "Geral",
+      category:
+        catIdx !== -1 && String(row[catIdx] ?? "").trim() ? String(row[catIdx]).trim() : "Geral",
       stockQty: Math.max(0, rawStock),
       dailyDemand: Math.max(0, rawDemand),
       unitCost: Math.max(0, rawCost),
@@ -279,7 +284,10 @@ function parseSuppliesMatrix(matrix: unknown[][]): ImportResult<SupplyItem> {
     const reorderPoint = reorderIdx !== -1 ? Math.max(0, parsePtBrNumber(row[reorderIdx])) : openQty;
     const leadTimeDays = leadIdx !== -1 ? Math.max(0, parsePtBrNumber(row[leadIdx])) : 0;
     const unitCost = costIdx !== -1 ? Math.max(0, parsePtBrNumber(row[costIdx])) : 0;
-    const category = catIdx !== -1 && String(row[catIdx] ?? "").trim() ? String(row[catIdx]).trim() : "Suprimentos";
+    const category =
+      catIdx !== -1 && String(row[catIdx] ?? "").trim()
+        ? String(row[catIdx]).trim()
+        : "Suprimentos";
 
     items.push({
       id: poId && sku ? `${poId} (${sku})` : id,
@@ -329,6 +337,7 @@ export async function fetchAndImportStockFromEnv(): Promise<ImportResult<StockRo
   const matrix = parseCsvMatrix(csv);
   return parseStockMatrix(matrix);
 }
+
 export async function fetchStockCloudRows(): Promise<ImportResult<StockInputRow>> {
   const { items, warnings } = await fetchAndImportStockFromEnv();
   const mapped: StockInputRow[] = items.map((row) => ({
@@ -342,27 +351,77 @@ export async function fetchStockCloudRows(): Promise<ImportResult<StockInputRow>
 }
 
 export async function fetchSuppliesCloudRows(): Promise<ImportResult<SupplyInputRow>> {
-  const { items, warnings } = await fetchAndImportSuppliesFromEnv();
-  const mapped: SupplyInputRow[] = items.map((row, idx) => {
-    const rawId = String(row.id ?? "").trim();
-    const match = rawId.match(/^(.+?)\s*\((.+?)\)$/);
-    const po_id = match ? match[1].trim() : rawId || `PO-${idx + 1}`;
-    const sku = match ? match[2].trim() : rawId || `SKU-${idx + 1}`;
-    const catUpper = String(row.category ?? "").toUpperCase();
+  const csv = await fetchSheetCsvText(CLOUD_SHEET_URLS.suprimentos);
+  const matrix = parseCsvMatrix(csv);
+  const warnings: string[] = [];
+
+  if (matrix.length === 0) {
+    return { items: [], warnings: ["Arquivo de suprimentos vazio ou sem linhas legíveis."] };
+  }
+
+  const headerRowIdx = detectHeaderRowIndex(matrix, [
+    "po_id",
+    "sku",
+    "descricao",
+    "qtd_aberta",
+    "custo_unit",
+    "lead_time_dias",
+    "atraso_dias",
+    "classe_abc",
+  ]);
+
+  const rawHeaders = matrix[headerRowIdx] ?? [];
+  const headers = rawHeaders.map((h, idx) => normalizeHeader(h) || `col_${idx}`);
+
+  const poIdx = findColumnIndex(headers, ["po_id", "po", "pedido", "ordem", "codigo", "id"]);
+  const skuIdx = findColumnIndex(headers, ["sku", "cod_item"]);
+  const descIdx = findColumnIndex(headers, ["descricao", "insumo", "nome", "produto"]);
+  const openQtyIdx = findColumnIndex(headers, ["qtd_aberta", "saldo_atual", "saldo", "quantidade"]);
+  const costIdx = findColumnIndex(headers, ["custo_unit", "custo_unitario", "custo", "preco_unit"]);
+  const leadIdx = findColumnIndex(headers, ["lead_time_dias", "lead_time", "lt_dias", "lt"]);
+  const atrasoIdx = findColumnIndex(headers, [
+    "atraso_dias",
+    "dias_atraso",
+    "atraso",
+    "delay_days",
+  ]);
+  const abcIdx = findColumnIndex(headers, ["classe_abc", "curva_abc", "abc", "categoria"]);
+
+  const mapped: SupplyInputRow[] = [];
+
+  for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+    const row = matrix[r] ?? [];
+    const nonEmpty = row.some((cell) => String(cell ?? "").trim() !== "");
+    if (!nonEmpty) continue;
+
+    const po_id = poIdx !== -1 ? String(row[poIdx] ?? "").trim() : `PO-${r}`;
+    const sku = skuIdx !== -1 ? String(row[skuIdx] ?? "").trim() : "";
+    const descricao = descIdx !== -1 ? String(row[descIdx] ?? "").trim() : sku;
+
+    if (!sku && !po_id) continue;
+    const lowerId = (po_id || sku).toLowerCase();
+    if (lowerId.startsWith("total") || lowerId.startsWith("subtotal")) continue;
+
+    const catUpper = abcIdx !== -1 ? String(row[abcIdx] ?? "").trim().toUpperCase() : "C";
     const classe_abc: "A" | "B" | "C" =
       catUpper === "A" || catUpper === "B" || catUpper === "C" ? catUpper : "C";
 
-    return {
-      po_id,
-      sku,
-      descricao: String(row.name ?? sku).trim(),
-      qtd_aberta: Math.max(0, Number(row.currentStock) || 0),
-      custo_unit: Math.max(0, Number(row.unitCost) || 0),
-      lead_time_dias: Math.max(0, Number(row.leadTimeDays) || 0),
-      atraso_dias: 0,
+    mapped.push({
+      po_id: po_id || sku,
+      sku: sku || po_id,
+      descricao: descricao || sku || po_id,
+      qtd_aberta: openQtyIdx !== -1 ? Math.max(0, parsePtBrNumber(row[openQtyIdx])) : 0,
+      custo_unit: costIdx !== -1 ? Math.max(0, parsePtBrNumber(row[costIdx])) : 0,
+      lead_time_dias: leadIdx !== -1 ? Math.max(0, Math.round(parsePtBrNumber(row[leadIdx]))) : 0,
+      atraso_dias: atrasoIdx !== -1 ? Math.max(0, Math.round(parsePtBrNumber(row[atrasoIdx]))) : 0,
       classe_abc,
-    };
-  });
+    });
+  }
+
+  if (mapped.length === 0) {
+    warnings.push("Nenhum item válido encontrado na planilha de suprimentos.");
+  }
+
   return { items: mapped, warnings };
 }
 
