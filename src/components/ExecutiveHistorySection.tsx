@@ -30,7 +30,15 @@ interface ExecutiveHistorySectionProps {
 }
 
 const HISTORY_STORAGE_KEY = "nexus_business_kpi_history_v1";
-const MONTH_ABBR = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+const MONTH_ABBR = [
+  "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+  "Jul", "Ago", "Set", "Out", "Nov", "Dez",
+];
+
+function safeNum(v: unknown, fallback = 0): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
 
 function getMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -76,7 +84,21 @@ function readStoredHistory(): MonthlyKpiSnapshot[] {
     const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
     if (!raw) return buildSimulatedHistory();
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : buildSimulatedHistory();
+    if (!Array.isArray(parsed) || parsed.length === 0) return buildSimulatedHistory();
+    return parsed.map((row, idx) => {
+      const fallback = buildSimulatedHistory()[idx % 12];
+      return {
+        ...fallback,
+        ...row,
+        period: String(row?.period ?? fallback.period),
+        label: String(row?.label ?? fallback.label),
+        isSimulated: Boolean(row?.isSimulated),
+        stockAvgCoverageDays: safeNum(row?.stockAvgCoverageDays, fallback.stockAvgCoverageDays),
+        supplyAvgLeadTimeDays: safeNum(row?.supplyAvgLeadTimeDays, fallback.supplyAvgLeadTimeDays),
+        pcpAdherencePct: safeNum(row?.pcpAdherencePct, fallback.pcpAdherencePct),
+        distOtifPct: safeNum(row?.distOtifPct, fallback.distOtifPct),
+      };
+    });
   } catch {
     return buildSimulatedHistory();
   }
@@ -101,7 +123,8 @@ function SectorLineChart({
   data,
   selector,
 }: SectorChartProps) {
-  const values = data.map(selector);
+  const safeData = data.length > 0 ? data : buildSimulatedHistory().slice(-6);
+  const values = safeData.map((d) => safeNum(selector(d), 0));
   const rawMin = Math.min(...values);
   const rawMax = Math.max(...values);
   const pad = unitSuffix === "%" ? 2 : 1;
@@ -111,7 +134,7 @@ function SectorLineChart({
 
   const W = 320;
   const H = 160;
-  const left = 44;
+  const left = 46;
   const right = 14;
   const top = 12;
   const bottom = 26;
@@ -124,22 +147,18 @@ function SectorLineChart({
         ? (left + W - right) / 2
         : left + (i / (values.length - 1)) * (W - left - right);
     const y = top + (1 - (val - minY) / span) * (H - top - bottom);
-    return { x, y, val, label: data[i].label };
+    return { x, y, val, label: safeData[i]?.label ?? "" };
   });
 
   const polyline = points.map((p) => `${p.x},${p.y}`).join(" ");
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-white">{sector}</h3>
-          <p className={`mt-1 text-2xl font-bold tracking-tight ${valueTone}`}>
-            {currentValue}
-          </p>
-          <p className="text-xs text-slate-400">{metricLabel}</p>
-        </div>
-      </div>
+      <h3 className="text-sm font-semibold text-white">{sector}</h3>
+      <p className={`mt-1 text-2xl font-bold tracking-tight ${valueTone}`}>
+        {currentValue}
+      </p>
+      <p className="text-xs text-slate-400">{metricLabel}</p>
 
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -150,11 +169,9 @@ function SectorLineChart({
         {ticks.map((t, i) => {
           const y = top + (i / (ticks.length - 1)) * (H - top - bottom);
           const formatted =
-            unitSuffix === "%"
-              ? `${Math.round(t)}%`
-              : `${t.toFixed(0)} ${unitSuffix}`;
+            unitSuffix === "%" ? `${Math.round(t)}%` : `${t.toFixed(0)} ${unitSuffix}`;
           return (
-            <g key={i}>
+            <g key={`tick-${t}-${i}`}>
               <line
                 x1={left}
                 x2={W - right}
@@ -175,15 +192,10 @@ function SectorLineChart({
           );
         })}
 
-        <polyline
-          fill="none"
-          stroke="#38bdf8"
-          strokeWidth="2"
-          points={polyline}
-        />
+        <polyline fill="none" stroke="#38bdf8" strokeWidth="2" points={polyline} />
 
         {points.map((p, i) => (
-          <g key={data[i].period}>
+          <g key={`${safeData[i]?.period ?? i}-${i}`}>
             <circle cx={p.x} cy={p.y} r="3.5" fill="#38bdf8">
               <title>
                 {p.label}: {p.val.toLocaleString("pt-BR")} {unitSuffix}
@@ -220,12 +232,27 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
   const visibleHistory = useMemo(() => history.slice(-periodWindow), [history, periodWindow]);
   const isDemo = visibleHistory.some((item) => item.isSimulated);
 
+  const normalizedMetrics: ExecutiveCurrentMetrics = {
+    stockValue: safeNum(currentMetrics?.stockValue),
+    stockCriticalCount: safeNum(currentMetrics?.stockCriticalCount),
+    stockAvgCoverageDays: safeNum(currentMetrics?.stockAvgCoverageDays),
+    supplyOpenValue: safeNum(currentMetrics?.supplyOpenValue),
+    supplyDelayedCount: safeNum(currentMetrics?.supplyDelayedCount),
+    supplyAvgLeadTimeDays: safeNum(currentMetrics?.supplyAvgLeadTimeDays),
+    pcpAdherencePct: safeNum(currentMetrics?.pcpAdherencePct),
+    pcpAvgOccupancyPct: safeNum(currentMetrics?.pcpAvgOccupancyPct),
+    pcpDelayedOrdersCount: safeNum(currentMetrics?.pcpDelayedOrdersCount),
+    distOtifPct: safeNum(currentMetrics?.distOtifPct),
+    distDelayedShipmentsCount: safeNum(currentMetrics?.distDelayedShipmentsCount),
+    distAvgLeadTimeDays: safeNum(currentMetrics?.distAvgLeadTimeDays),
+  };
+
   const handleSaveSnapshot = () => {
     const now = new Date();
     const period = getMonthKey(now);
     const label = getMonthLabel(now);
     const snap: MonthlyKpiSnapshot = {
-      ...currentMetrics,
+      ...normalizedMetrics,
       period,
       label,
       source: "snapshot",
@@ -246,7 +273,7 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
     window.setTimeout(() => setSavedMsg(null), 2500);
   };
 
-  const fmtPt = (n: number, dec = 1) => n.toFixed(dec).replace(".", ",");
+  const fmtPt = (n: number, dec = 1) => safeNum(n).toFixed(dec).replace(".", ",");
 
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
@@ -266,8 +293,8 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
               onClick={() => setPeriodWindow(m)}
               className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                 periodWindow === m
-                  ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                  : "bg-slate-950/70 text-slate-400 border border-slate-800 hover:text-slate-200"
+                  ? "border border-sky-500/40 bg-sky-500/20 text-sky-300"
+                  : "border border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200"
               }`}
             >
               {m}m
@@ -289,7 +316,7 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
         <SectorLineChart
           sector="Estoque"
           metricLabel="Cobertura média"
-          currentValue={`${fmtPt(currentMetrics.stockAvgCoverageDays, 0)} dias`}
+          currentValue={`${fmtPt(normalizedMetrics.stockAvgCoverageDays, 0)} dias`}
           valueTone="text-emerald-400"
           unitSuffix="dias"
           data={visibleHistory}
@@ -298,7 +325,7 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
         <SectorLineChart
           sector="Suprimentos"
           metricLabel="Lead time médio"
-          currentValue={`${fmtPt(currentMetrics.supplyAvgLeadTimeDays, 1)} dias`}
+          currentValue={`${fmtPt(normalizedMetrics.supplyAvgLeadTimeDays, 1)} dias`}
           valueTone="text-slate-100"
           unitSuffix="dias"
           data={visibleHistory}
@@ -307,7 +334,7 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
         <SectorLineChart
           sector="PCP"
           metricLabel="Aderência ao plano"
-          currentValue={`${fmtPt(currentMetrics.pcpAdherencePct, 1)}%`}
+          currentValue={`${fmtPt(normalizedMetrics.pcpAdherencePct, 1)}%`}
           valueTone="text-emerald-400"
           unitSuffix="%"
           data={visibleHistory}
@@ -316,7 +343,7 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
         <SectorLineChart
           sector="Distribuição"
           metricLabel="OTIF"
-          currentValue={`${fmtPt(currentMetrics.distOtifPct, 1)}%`}
+          currentValue={`${fmtPt(normalizedMetrics.distOtifPct, 1)}%`}
           valueTone="text-amber-400"
           unitSuffix="%"
           data={visibleHistory}
