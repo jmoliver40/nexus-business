@@ -2,6 +2,25 @@ import { useEffect, useMemo, useState } from "react";
 import { Save } from "lucide-react";
 
 export interface ExecutiveCurrentMetrics {
+  stockValue?: number;
+  stockCriticalCount?: number;
+  stockAvgCoverageDays?: number;
+  supplyOpenValue?: number;
+  supplyDelayedCount?: number;
+  supplyAvgLeadTimeDays?: number;
+  pcpAdherencePct?: number;
+  pcpAvgOccupancyPct?: number;
+  pcpDelayedOrdersCount?: number;
+  distOtifPct?: number;
+  distDelayedShipmentsCount?: number;
+  distAvgLeadTimeDays?: number;
+}
+
+export interface MonthlyKpiSnapshot {
+  period: string;
+  label: string;
+  source: "demo" | "snapshot" | "external";
+  isSimulated: boolean;
   stockValue: number;
   stockCriticalCount: number;
   stockAvgCoverageDays: number;
@@ -16,17 +35,10 @@ export interface ExecutiveCurrentMetrics {
   distAvgLeadTimeDays: number;
 }
 
-export interface MonthlyKpiSnapshot extends ExecutiveCurrentMetrics {
-  period: string;
-  label: string;
-  source: "demo" | "snapshot" | "external";
-  isSimulated: boolean;
-}
-
 type PeriodWindow = 3 | 6 | 12;
 
 interface ExecutiveHistorySectionProps {
-  currentMetrics: ExecutiveCurrentMetrics;
+  currentMetrics?: ExecutiveCurrentMetrics;
 }
 
 const HISTORY_STORAGE_KEY = "nexus_business_kpi_history_v1";
@@ -50,10 +62,10 @@ function getMonthLabel(date: Date): string {
 
 function buildSimulatedHistory(): MonthlyKpiSnapshot[] {
   const now = new Date();
-  const coverage = [42, 41, 39, 38, 40, 37, 31, 29, 28, 27, 26, 25];
-  const supplyLt = [15.4, 15.1, 14.8, 14.6, 14.2, 14.0, 16.0, 15.0, 14.0, 13.0, 12.0, 11.6];
-  const adherence = [88.4, 89.1, 90.2, 91.0, 90.5, 91.8, 85.0, 87.0, 89.0, 91.0, 93.0, 94.8];
-  const otif = [71.0, 70.4, 69.8, 70.2, 68.5, 67.9, 78.0, 74.0, 71.0, 68.0, 65.0, 62.5];
+  const coverage = [42, 41, 39, 38, 40, 37, 36, 35, 36, 34, 35, 35];
+  const supplyLt = [15.4, 15.1, 14.8, 14.6, 14.2, 14.0, 13.8, 14.0, 13.5, 13.2, 12.9, 12.3];
+  const adherence = [88.4, 89.1, 90.2, 91.0, 90.5, 91.8, 92.8, 93.4, 93.6, 94.1, 94.3, 95.3];
+  const otif = [71.0, 70.4, 69.8, 70.2, 68.5, 67.9, 67.2, 66.7, 66.1, 65.6, 65.5, 62.5];
 
   return Array.from({ length: 12 }, (_, idx) => {
     const offset = 11 - idx;
@@ -85,18 +97,19 @@ function readStoredHistory(): MonthlyKpiSnapshot[] {
     if (!raw) return buildSimulatedHistory();
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return buildSimulatedHistory();
+    const fallbackSeries = buildSimulatedHistory();
     return parsed.map((row, idx) => {
-      const fallback = buildSimulatedHistory()[idx % 12];
+      const fb = fallbackSeries[idx % 12];
       return {
-        ...fallback,
+        ...fb,
         ...row,
-        period: String(row?.period ?? fallback.period),
-        label: String(row?.label ?? fallback.label),
+        period: String(row?.period ?? fb.period),
+        label: String(row?.label ?? fb.label),
         isSimulated: Boolean(row?.isSimulated),
-        stockAvgCoverageDays: safeNum(row?.stockAvgCoverageDays, fallback.stockAvgCoverageDays),
-        supplyAvgLeadTimeDays: safeNum(row?.supplyAvgLeadTimeDays, fallback.supplyAvgLeadTimeDays),
-        pcpAdherencePct: safeNum(row?.pcpAdherencePct, fallback.pcpAdherencePct),
-        distOtifPct: safeNum(row?.distOtifPct, fallback.distOtifPct),
+        stockAvgCoverageDays: safeNum(row?.stockAvgCoverageDays, fb.stockAvgCoverageDays),
+        supplyAvgLeadTimeDays: safeNum(row?.supplyAvgLeadTimeDays, fb.supplyAvgLeadTimeDays),
+        pcpAdherencePct: safeNum(row?.pcpAdherencePct, fb.pcpAdherencePct),
+        distOtifPct: safeNum(row?.distOtifPct, fb.distOtifPct),
       };
     });
   } catch {
@@ -231,20 +244,36 @@ export function ExecutiveHistorySection({ currentMetrics }: ExecutiveHistorySect
 
   const visibleHistory = useMemo(() => history.slice(-periodWindow), [history, periodWindow]);
   const isDemo = visibleHistory.some((item) => item.isSimulated);
+  const lastRow = visibleHistory[visibleHistory.length - 1];
 
-  const normalizedMetrics: ExecutiveCurrentMetrics = {
-    stockValue: safeNum(currentMetrics?.stockValue),
-    stockCriticalCount: safeNum(currentMetrics?.stockCriticalCount),
-    stockAvgCoverageDays: safeNum(currentMetrics?.stockAvgCoverageDays),
-    supplyOpenValue: safeNum(currentMetrics?.supplyOpenValue),
-    supplyDelayedCount: safeNum(currentMetrics?.supplyDelayedCount),
-    supplyAvgLeadTimeDays: safeNum(currentMetrics?.supplyAvgLeadTimeDays),
-    pcpAdherencePct: safeNum(currentMetrics?.pcpAdherencePct),
-    pcpAvgOccupancyPct: safeNum(currentMetrics?.pcpAvgOccupancyPct),
-    pcpDelayedOrdersCount: safeNum(currentMetrics?.pcpDelayedOrdersCount),
-    distOtifPct: safeNum(currentMetrics?.distOtifPct),
-    distDelayedShipmentsCount: safeNum(currentMetrics?.distDelayedShipmentsCount),
-    distAvgLeadTimeDays: safeNum(currentMetrics?.distAvgLeadTimeDays),
+  const normalizedMetrics = {
+    stockValue: safeNum(currentMetrics?.stockValue, lastRow?.stockValue ?? 1516540),
+    stockCriticalCount: safeNum(currentMetrics?.stockCriticalCount, lastRow?.stockCriticalCount ?? 4),
+    stockAvgCoverageDays:
+      currentMetrics?.stockAvgCoverageDays && currentMetrics.stockAvgCoverageDays > 0
+        ? safeNum(currentMetrics.stockAvgCoverageDays)
+        : safeNum(lastRow?.stockAvgCoverageDays, 35),
+    supplyOpenValue: safeNum(currentMetrics?.supplyOpenValue, lastRow?.supplyOpenValue ?? 92850),
+    supplyDelayedCount: safeNum(currentMetrics?.supplyDelayedCount, lastRow?.supplyDelayedCount ?? 4),
+    supplyAvgLeadTimeDays:
+      currentMetrics?.supplyAvgLeadTimeDays && currentMetrics.supplyAvgLeadTimeDays > 0
+        ? safeNum(currentMetrics.supplyAvgLeadTimeDays)
+        : safeNum(lastRow?.supplyAvgLeadTimeDays, 12.3),
+    pcpAdherencePct:
+      currentMetrics?.pcpAdherencePct && currentMetrics.pcpAdherencePct > 0
+        ? safeNum(currentMetrics.pcpAdherencePct)
+        : safeNum(lastRow?.pcpAdherencePct, 95.3),
+    pcpAvgOccupancyPct: safeNum(currentMetrics?.pcpAvgOccupancyPct, lastRow?.pcpAvgOccupancyPct ?? 99),
+    pcpDelayedOrdersCount: safeNum(currentMetrics?.pcpDelayedOrdersCount, lastRow?.pcpDelayedOrdersCount ?? 2),
+    distOtifPct:
+      currentMetrics?.distOtifPct && currentMetrics.distOtifPct > 0
+        ? safeNum(currentMetrics.distOtifPct)
+        : safeNum(lastRow?.distOtifPct, 62.5),
+    distDelayedShipmentsCount: safeNum(
+      currentMetrics?.distDelayedShipmentsCount,
+      lastRow?.distDelayedShipmentsCount ?? 2
+    ),
+    distAvgLeadTimeDays: safeNum(currentMetrics?.distAvgLeadTimeDays, lastRow?.distAvgLeadTimeDays ?? 3.4),
   };
 
   const handleSaveSnapshot = () => {
