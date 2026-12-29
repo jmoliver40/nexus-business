@@ -1420,9 +1420,11 @@ export function App() {
       <header className="border-b border-slate-800/90 bg-slate-900/90 backdrop-blur sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <Layers className="h-4 w-4" />
-            </div>
+            <img
+              src="/logo-nexus.png"
+              alt="Nexus Business"
+              className="h-8 w-8 rounded-lg object-contain"
+            />
             <div className="flex items-center gap-2.5">
               <h1 className="text-base font-bold tracking-tight text-white">
                 NEXUS BUSINESS
